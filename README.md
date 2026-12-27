@@ -29,7 +29,7 @@ Dash 是 Muse 助手，凌晨 2 点与 Codex 接手。先同步 main，在手机
 根目录的游戏文件如下。
 
 - [index.html](index.html) 包含页面，样式，输入，游戏逻辑，Canvas 2D 图形和特效。浏览器直接打开即可运行，无需构建步骤。
-- [bgm.mp3](bgm.mp3) 是 32 秒、120 BPM 的循环音乐，部署时与游戏放在同一目录。
+- [bgm.mp3](bgm.mp3) 是 32 秒、150 BPM 的循环音乐，部署时与游戏放在同一目录。
 - [README.md](README.md) 记录规则，调参位置，回归步骤和待办。GitHub Pages 的部署源为 main 分支的 / (root)。提交后查看 Actions 中的 Pages 构建与部署状态。
 
 ### 核心参数

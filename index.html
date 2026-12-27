@@ -153,28 +153,50 @@ function unlock(){
   }catch(err){console.warn('音频初始化失败',err)}
 }
 addEventListener('pointerdown',unlock);
-function effect(from,to,duration,type='triangle',noiseLevel=0,volume=.32){
+// 起止频率、时长、波形、噪声量、峰值、瞬态频率
+const sounds={
+  snap:[930,155,.078,'triangle',.22,.43,2190],
+  bounce:[490,1470,.15,'sine',.06,.32,980],
+  blast:[195,43,.32,'sine',.85,.45,580],
+  pull:[310,780,.115,'sine',0,.235,620],
+  wave:[270,1180,.23,'triangle',.16,.33,1620],
+  fling:[920,240,.12,'sine',.12,.24,1380]
+};
+function effect(name){
   if(!audio||muted)return;
   // 恢复后补播刚触发的音效，避免长时间中断后集中播放。
   if(audio.state!=='running'){
     const requested=performance.now();
     audio.resume().then(()=>{
       if(audio.state==='running'&&performance.now()-requested<350)
-        effect(from,to,duration,type,noiseLevel,volume);
+        effect(name);
     }).catch(()=>{});
     return;
   }
-  const t=audio.currentTime,o=audio.createOscillator(),gain=audio.createGain();
-  o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+duration);
-  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(volume,t+.004);
-  gain.gain.linearRampToValueAtTime(volume*.65,t+duration*.45);
-  gain.gain.linearRampToValueAtTime(0,t+duration);
-  o.connect(gain);gain.connect(effectsBus);o.start(t);o.stop(t+duration);
+  const [from,to,duration,type,noiseLevel,volume,click]=sounds[name];
+  const t=audio.currentTime;
+  function tone(start,end,len,wave,peak){
+    const o=audio.createOscillator(),gain=audio.createGain();
+    o.type=wave;
+    o.frequency.setValueAtTime(start,t);
+    o.frequency.exponentialRampToValueAtTime(end,t+len);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(peak,t+.0015);
+    gain.gain.exponentialRampToValueAtTime(peak*.4,t+len*.48);
+    gain.gain.linearRampToValueAtTime(0,t+len);
+    o.connect(gain);gain.connect(effectsBus);o.start(t);o.stop(t+len);
+    return gain;
+  }
+  const gain=tone(from,to,duration,type,volume);
+  tone(click,click*.72,.026,'sine',volume*.36);
   if(noiseLevel){
     const src=audio.createBufferSource(),buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
     const data=buf.getChannelData(0);
     for(let i=0;i<data.length;i++)data[i]=(noise(i)*2-1)*noiseLevel;
-    src.buffer=buf;src.connect(gain);src.start(t);
+    const filter=audio.createBiquadFilter();
+    filter.frequency.value=name==='blast'?3200:5200;
+    filter.frequency.exponentialRampToValueAtTime(650,t+duration);
+    src.buffer=buf;src.connect(filter);filter.connect(gain);src.start(t);
   }
 }
 $('sound').onclick=()=>{
@@ -184,17 +206,40 @@ $('sound').onclick=()=>{
 };
 let rate=1,musicOn=true;
 const bgm=$('bgm');
-bgm.volume=.24;
-function playMusic(){
-  if(musicOn&&bgm.paused){
-    try{bgm.play()?.catch(()=>{})}catch{}
+bgm.volume=.21;
+// 独立时钟让音效静音不影响音乐。直接打开本地文件时保留媒体元素播放。
+let musicContext,musicLoading=false,useMedia=location.protocol==='file:';
+async function playMusic(){
+  if(!musicOn)return;
+  if(!useMedia){
+    try{
+      musicContext??=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+      await musicContext.resume();
+      if(musicLoading||!musicOn)return;
+      musicLoading=true;
+      const response=await fetch(bgm.src);
+      const buffer=await musicContext.decodeAudioData(await response.arrayBuffer());
+      const source=musicContext.createBufferSource(),level=musicContext.createGain();
+      source.buffer=buffer;source.loop=true;
+      level.gain.value=bgm.volume;
+      source.connect(level);level.connect(musicContext.destination);
+      source.start();
+      return;
+    }catch(err){
+      console.warn('音乐切换到媒体播放',err);
+      useMedia=true;
+    }
   }
+  if(musicOn&&bgm.paused)bgm.play().catch(()=>{});
 }
 $('music').onclick=()=>{
   musicOn=!musicOn;
   $('music').setAttribute('aria-pressed',String(musicOn));
   $('musicLabel').textContent=musicOn?'♫':'关';
-  if(!musicOn)bgm.pause();
+  if(!musicOn){
+    bgm.pause();
+    musicContext?.suspend().catch(()=>{});
+  }
   else if(mode!=='title')playMusic();
 };
 function setRate(value){
@@ -477,7 +522,7 @@ function fullRows(){
   return counts.flatMap((v,i)=>v===CFG.cols?[i]:[]);
 }
 function explode(a,z){
-  effect(135,34,.55,"sine",.38,.36);
+  effect('blast');
   const top=front(0,CFG.cols),n=Math.min(2,top);
   blast={x:a.x+.5,z,t:0};
   for(const b of wall)if(b.z+b.h>top-n)
@@ -499,12 +544,12 @@ function attach(a,x,z){
     const dir=x<0?-1:1;
     flying.push({...a,z,t:0,dir,edge:lane+(dir<0?0:CFG.cols)});
     shake=Math.max(shake,.1);
-    effect(330,1040,.22);fright=.27;award(CFG.bouncePoints);
+    effect('bounce');fright=.27;award(CFG.bouncePoints);
     return;
   }
   absorbed++;
   const b={...a,x,z};wall.push(b);impact={b,t:0};
-  effect(520,105,.105,"triangle",.22,.39);stop=CFG.hitStop;shake=.14;kick=.18;
+  effect('snap');stop=CFG.hitStop;shake=.14;kick=.18;
   burst(px(lane+x+b.w/2,z),py(z),11,neon);
   const rows=fullRows();
   if(rows.length){
@@ -529,7 +574,7 @@ function removeRows(rows){
   wall=wall.filter(b=>b.h>0);
 }
 function discharge(n){
-  effect(180,820,.35,"triangle",.23);
+  effect('wave');
   jump=.44;
   const gain=CFG.points*n;
   award(gain);lines+=n;boost=CFG.boost;shake=.26;
@@ -578,7 +623,7 @@ function tick(dt){
     a.z-=a.missed?dz:travel;
     if(a.z>CFG.active||a.missed)continue;
     if(wave&&a.z<=wave.z&&abs(a.x+a.w/2-wave.x)<2.25+wave.power*.6+a.w/2){
-      effect(680,180,.19,"sine",.1,.26);
+      effect('fling');
       flying.push({...a,t:0,dir:a.x+a.w/2<wave.x?-1:1});a.gone=true;
       burst(px(a.x+a.w/2,a.z),py(a.z),8,'#fff');continue;
     }
@@ -590,7 +635,7 @@ function tick(dt){
     const z=front(x,a.w);
     if(!a.pulling&&a.z-z<=1.35){
       a.pulling=true;
-      effect(210,530,.17,"sine",0,.24);
+      effect('pull');
     }
     if(a.z<=z){a.gone=true;attach(a,x,z);break}
   }
