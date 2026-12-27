@@ -3,8 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 复用 1 · 更新标题与分享摘要，搜索 MAGNET 和磁力鼠同步页面名称 -->
+<meta name="theme-color" content="#FF206E">
 <title>磁力鼠 MAGNET MOUSE · 李淇凡</title>
+<meta name="description" content="在线试玩，查看换道和计分规则。左右换道吸附来车，横向拼满四格得 100 分并冲刺。宽车擦边得 20 分，接住油罐车可清掉最多两排。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="磁力鼠 MAGNET MOUSE · 李淇凡">
+<meta property="og:description" content="在线试玩，查看换道和计分规则。左右换道吸附来车，横向拼满四格得 100 分并冲刺。宽车擦边得 20 分，接住油罐车可清掉最多两排。">
+<meta property="og:locale" content="zh_CN">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ff206e'/%3E%3Cpath d='M7 6V17a9 9 0 0 0 18 0V6' fill='none' stroke='%23222' stroke-width='6'/%3E%3Cpath d='M7 5v6M25 5v6' stroke='white' stroke-width='6'/%3E%3C/svg%3E">
 <style>
+/* 复用 2 · 主题色，同步上方 theme-color 和下方色卡 */
 :root{--sky:#FF206E;--ink:#222222;--sign:#FBFF12;--tube:#41EAD4}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--tube);font:600 17px/1.65 Arial,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -35,7 +44,7 @@ h2{font-size:clamp(38px,5vw,80px);letter-spacing:-.04em;transform:skew(-10deg);l
 small{display:block;font:bold 14px/2 monospace;letter-spacing:.09em;margin-bottom:10px}
 .play,.split{display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center}
 figure{text-align:center}
-iframe{display:block;margin:0 auto 16px;width:min(100%,390px,45svh);aspect-ratio:9/16;border:3px solid var(--tube);box-shadow:9px 9px var(--sky);background:var(--ink)}
+iframe{touch-action:none;display:block;margin:0 auto 16px;width:min(100%,390px,41svh);aspect-ratio:416/840;border:3px solid var(--tube);box-shadow:9px 9px var(--sky);background:var(--ink)}
 .play h2,.play small,.rules h3,footer a:hover{color:var(--sign)}
 dl{margin:32px 0}
 dt{float:left;color:var(--sign)}
@@ -72,7 +81,11 @@ section,.rules{padding:52px 0}
 li svg{width:100px;float:right;margin:0 0 0 8px}
 .palette{grid-template-columns:1fr 1fr}
 .rules h2{margin-bottom:10px}
-body{font-size:16px}
+body{font-size:16px;overflow-wrap:anywhere}
+.play,.split,ol{grid-template-columns:minmax(0,1fr)}
+.display{font-size:min(16vw,44px)}
+h2{font-size:min(13vw,38px)}
+.btn{max-width:96%}
 }
 @media(prefers-reduced-motion:no-preference){
 @keyframes enter{from{opacity:0;translate:0 14px}}
@@ -85,6 +98,7 @@ body{font-size:16px}
 <header id="top">
 <div class="wrap">
 <nav aria-label="页内导航"><span class="brand" lang="en">ARCADE / 04</span><a href="#play">试玩</a><a href="#guide">玩法</a><a href="#kit">设计系统</a></nav>
+<!-- 复用 3 · 全文替换 href="../" 和 src="../" 指向游戏，页脚另改 -->
 <div class="hero">
 <h1><span lang="en">MAGNET</span><span lang="en">MOUSE</span><b>磁力鼠</b></h1>
 <p>吸车拼墙，凑满一排就爆发。</p>
@@ -121,6 +135,7 @@ body{font-size:16px}
 <path stroke="var(--tube)" stroke-width="6" stroke-dasharray="8 7" d="M5 59H45M5 74H45M554 79H583M554 94H583M952 80H987M1161 26H1200M1161 42H1200"/>
 </svg></header>
 <main>
+<!-- 复用 4 · 从试玩到约战，按新规则改写操作和计分 -->
 <section class="wrap play" id="play" aria-labelledby="game">
 <div><small lang="en">01 / PLAY NOW</small><h2 id="game">上路试一把</h2>
 <dl><dt>开局</dt><dd>点画面里的「开始游戏」</dd><dt>触屏</dt><dd>单指按住画面，左右拖动</dd><dt>电脑</dt><dd>按 ← → 换道，也能用鼠标横拖</dd><dt>暂停</dt><dd>点暂停键，或按 P / Esc</dd></dl>
@@ -131,22 +146,22 @@ body{font-size:16px}
 <small lang="en">02 / HOW TO PLAY</small><h2>三步引爆</h2>
 <ol>
 <li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 35L25 13V28H42V42H25V57ZM140 35L115 13V28H98V42H115V57Z"/><rect x="51" y="4" width="38" height="62" rx="10"/><path fill="var(--tube)" d="M56 17H84V29H56Z"/></svg><h3>01　换道对准</h3>六条车道，滑板占四条。看准墙上的空位，把缺口移到来车正前方。</li>
-<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 39H31V70H0ZM36 39H67V70H36ZM108 39H139V70H108Z"/><path fill="var(--sky)" d="M72 0H103V28H72ZM82 32H93V46H103L87 63 72 46H82Z"/></svg><h3>02　撞上就吸</h3>让整辆车落在青色边界内。磁铁会把它吸在车墙前面，牢牢卡住。</li>
-<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 20H31V51H0ZM36 20H67V51H36ZM72 20H103V51H72ZM108 20H139V51H108Z"/><path fill="var(--sky)" d="M72 0H99L72 28H95L45 70 61 40H42Z"/></svg><h3>03　满排爆发</h3>横向凑齐四格，整排消除加 100 分。冲击波开路，滑板顺势冲刺。</li>
+<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 39H31V70H0ZM36 39H67V70H36ZM108 39H139V70H108Z"/><path fill="var(--sky)" d="M72 0H103V28H72ZM82 32H93V46H103L87 63 72 46H82Z"/></svg><h3>02　吸附普通车</h3>让整辆车落在青色边界内。磁铁会把它吸在车墙前面，牢牢卡住。</li>
+<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 20H31V51H0ZM36 20H67V51H36ZM72 20H103V51H72ZM108 20H139V51H108Z"/><path fill="var(--sky)" d="M72 0H99L72 28H95L45 70 61 40H42Z"/></svg><h3>03　满排爆发</h3>横向凑齐四格，整排消除加 100 分。冲击波掀飞范围内的来车。冲刺中仍可能撞车。</li>
 </ol></div></section>
 <section class="wrap split rules"><div><small lang="en">03 / FIELD MANUAL</small><h2>街头生存手册</h2></div>
 <div><article><h3>擦边也有分</h3>宽车只要有一部分越界，就会弹飞，赚 20 分。完全错开？那就擦肩而过。</article>
-<article><h3>油罐车，接稳了</h3>把油罐车整个接进来，一炸就能削掉车墙最前方最多两排。墙快顶满时尤其管用。</article>
+<article><h3>油罐车，接稳了</h3>把油罐车整个接进来，最多炸掉车墙最前方两排。每排 50 分，连消不变，不触发冲刺。墙快顶满时尤其管用。</article>
 <article><h3>2100 米后留个大空位</h3>三格宽的大家伙随时可能登场。想收下它，先看好左右两边。</article>
 <article><h3>第六排是红线</h3>哪怕只有一列顶到第六排，这一撞又没能消行，整局就结束了。</article></div></section>
 <section class="wrap split rules"><div><small>CHALLENGE</small><h2>约朋友跑一局</h2></div>
 <div><p>玫红黄昏里，谁能吸走更多车？跑完点「分享战绩」，把距离和最高连消发给朋友。</p>
-<a class="btn" href="https://purpleblu.github.io/magnet-mouse/">开跑，晒战绩 ↗</a></div></section>
+<a class="btn" href="../">开跑，晒战绩 ↗</a></div></section>
 <section id="kit" class="system"><div class="wrap"><small lang="en">04 / DESIGN SYSTEM</small><h2>海报设计系统</h2>
 <div class="palette"><div style="--color:var(--sky)">天空 #FF206E</div><div style="--color:var(--ink);color:var(--tube)">楼影 #222222</div><div style="--color:var(--sign)">路标 #FBFF12</div><div style="--color:var(--tube)">霓虹 #41EAD4</div></div>
 <div class="split"><div><p class="display" lang="en">MAGNET</p><h3>小标题 / 25px 粗斜体</h3><p>正文 / 系统字体 16–17px</p>
 <a class="btn" href="../">开始游戏 ▶</a><a class="btn alt" href="#play">页内试玩 ↓</a></div>
-<div><h3>换一款游戏</h3><p>先换网页标题和首屏大字，英文用系统粗体斜切 12°。在 :root 改四个色值，同步更新上方色号。把所有 ../ 换成新游戏地址，按钮和试玩窗口就能一起切换。</p><p>最后按玩法改说明，替换 .art 里的矢量主角。横屏游戏可把 iframe 的比例改成 16/9 并放宽宽度。</p></div></div></div></section>
+<div><h3>换一款游戏</h3><p>先换网页标题和首屏大字，英文用系统粗体斜切 12°。在 :root 改四个色值，同步更新上方色号。统一替换游戏按钮和 iframe 的相对路径，按钮和试玩窗口就能一起切换。</p><p>最后按玩法改说明，替换 .art 里的矢量主角。横屏游戏可把 iframe 的比例改成 16/9 并放宽宽度。</p></div></div></div></section>
 </main>
 <footer class="wrap"><strong>李淇凡</strong><a href="https://purpleblu.github.io/roaming-cinema/">个人网站 ↗</a><a href="https://purpleblu.github.io/roaming-cinema/portfolio/">作品集 ↗</a><a href="#top">回顶部 ↑</a></footer>
 <script>
