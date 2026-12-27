@@ -104,9 +104,9 @@ button{min-width:var(--target);min-height:var(--target)}
 const CFG={
   lanes:6, cols:4, rows:6, speed:4.6, acceleration:0.039, topSpeed:6.9,
   pressureStart:1800, pressureStep:550, pressureMax:8, speedStep:0.22, gapStep:0.085, wideStep:1,
-  openingGap:4.3, startGap:6.5, gap:5.3, crest:20, active:14, wideAt:6.85, tripleAt:22, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  openingGap:2.9, startGap:6.5, gap:5.3, crest:20, active:14, wideAt:10, tripleAt:26, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
-  tankAt:14, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
+  tankAt:18, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
   points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,16],[2,1,26],[2,2,6],[3,1,5],[3,2,2]]
 };
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
@@ -374,12 +374,20 @@ function pressure(){
   return dist<=CFG.pressureStart?0:Math.min(CFG.pressureMax,Math.ceil((dist-CFG.pressureStart)/CFG.pressureStep));
 }
 // 首秀前空出至少 11 格，冲刺也不会压缩车距。
-const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt,55,85];
+const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt,48];
+const opening=[1,2,3,4,3,1,4,2];
+function skinFor(w,h){
+  const roll=rand(100);
+  if(w===1&&h===2)return roll<14?'van':'';
+  if(w>1)return roll<8?'fire':'';
+  return roll<5?'bike':roll<9?'police':roll<13?'taxi':'';
+}
 function spawn(){
-  if(serial<4){
-    cars.push(car(serial+1,CFG.crest,1,1,serial));
+  // 两组各铺满中间四道，首消后第二组可被冲击波扫走。
+  if(serial<opening.length){
+    cars.push({...car(opening[serial],CFG.crest,1,1,serial%4),skin:skinFor(1,1)});
     serial++;
-    nextCar=serial===4?9:CFG.openingGap;
+    nextCar=serial===opening.length?5.3:CFG.openingGap;
     return;
   }
   const until=(debuts[debut]??Infinity)-age;
@@ -389,16 +397,13 @@ function spawn(){
   }
   const intro=until<=0;
   const tanker=intro?debut===1:tankLeft===1;
-  let shape=age<5?[1,1]:intro?[[2,1],[1,2],[3,1],[2,2,0,"L"],[3,2,0,"T"]][debut]:pendingTriple;
+  let shape=!debut&&!intro?[1,1]:intro?[[2,1],[1,2],[3,1],[2,2,0,"L"]][debut]:pendingTriple;
   if(tanker)shape=[1,2];
   if(!shape){
     const maxWidth=debut<3?2:3;
     const mix=debut>=3&&widthRun>=2;
     const shapes=CFG.shapes.filter(([w])=>w<=maxWidth&&(!mix||w!==previousWidth));
-    if(previousWidth===1){
-      if(debut>=4)shapes.push([2,2,14+pressure()*2,"L"]);
-      if(debut>=5)shapes.push([3,2,14+pressure(),"T"]);
-    }
+    if(previousWidth===1&&debut>=4)shapes.push([2,2,14+pressure()*2,"L"]);
     const extra=pressure()*CFG.wideStep;
     const weight=([w,h,base])=>base+(h===2?extra*2:0);
     let p=rand(shapes.reduce((s,v)=>s+weight(v),0));
@@ -417,7 +422,7 @@ function spawn(){
   let x=rand(CFG.lanes-w+1);
   if(intro){
     // 首辆宽车贴边，需要选择换道接住或留中弹飞。
-    x=[rand(2)*4,2+rand(2),rand(2)*3,rand(2)*4,rand(2)*3][debut++];
+    x=[rand(2)*4,2+rand(2),rand(2)*3,rand(2)*4][debut++];
   }
   else if(!tanker&&w<=2&&rand(10)<pressure())x=2+rand(3-w);
   // 六车道中央只有单格和双格车可能无解。向外移一格，留出驶过或擦边的选择。
@@ -426,18 +431,18 @@ function spawn(){
     x+=left?-1:1;
   }
   if(debut>=2)tankLeft=tanker?tankInterval()+pressure()*2:Math.max(1,tankLeft-1);
-  cars.push({...car(x,CFG.crest,w,h,serial++%4),tanker,kind});
+  cars.push({...car(x,CFG.crest,w,h,serial++%4),tanker,kind,skin:tanker||kind?'':skinFor(w,h)});
   const progress=clamp((age-CFG.denseAt)/CFG.rampTime,0,1);
   const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress-pressure()*CFG.gapStep;
   const wideGap=lastTriple?CFG.tripleGap*(1-pressure()/12):0;
   // 车距超过最高存活堆高，保证接触顺序与预检枚举顺序一致。
-  nextCar=Math.max(CFG.rows-1+.1,gap)+Math.random()*CFG.gapJitter+(h-1)*0.5+(intro?5:wideGap);
+  nextCar=(!debut?5.3:Math.max(CFG.rows-1+.1,gap))+Math.random()*CFG.gapJitter+(h-1)*0.5+(intro?5:wideGap);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
-// 两种异形底排均占满车宽，落点取整段最高处。上排仅占一格。
+// 边斗摩托底排占满车宽，落点取整段最高处。上排仅占一格。
 function spans(b){
   if(!b.kind)return [b];
-  return [{...b,kind:null,h:1},{...b,kind:null,h:1,w:1,x:b.x+(b.kind==='T'?1:0),z:b.z+1}];
+  return [{...b,kind:null,h:1},{...b,kind:null,h:1,w:1,z:b.z+1}];
 }
 function front(x,w){
   let z=0;
@@ -494,7 +499,9 @@ function removeRows(rows){
   wall=wall.flatMap(b=>b.kind&&rows.some(r=>r===b.z||r===b.z+1)?spans(b):[b]);
   for(const b of wall){
     const before=rows.filter(r=>r<b.z).length;
+    const height=b.h;
     b.h-=rows.filter(r=>r>=b.z&&r<b.z+b.h).length;
+    if(b.h!==height)b.skin='';
     b.z-=before;
   }
   wall=wall.filter(b=>b.h>0);
@@ -836,36 +843,52 @@ const sprites=new Map();
 function panel(x,y,w,h,r,c){
   g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill();
 }
-function vehicle(a,l=a.x,z=a.z,attached=false){
-  if(a.kind){
-    const s=size(z),w=a.w*s*.96,u=a.kind==='T'?s:0;
-    const [body,light,shade]=paint[a.color%4];
-    const sy=s*(attached?1-.14*lift:1);
-    const hidden=clamp((z-CFG.crest+1.65)/1.65,0,1);
-    const y=py(z)+sy*1.32*hidden-8*clamp((z-CFG.active)/4,0,1);
-    g.save();g.translate(px(l+a.w/2,z)-w/2,y);
-    g.scale(s,sy);const b=w/s,t=u/s;
-    oval(b/2,0,b/2,.11,'#000b');
-    for(const x of [.08,b-.33])boxWheel(x);
-    function boxWheel(x){g.fillStyle=ink;g.fillRect(x,-.24,.25,.33)}
-    const outline=[0,0,0,-.68,t,-.68,t,-1.32,t+.9,-1.32,t+.9,-.68,b,-.68,b,0,0,0];
-    poly(outline,body);line(outline,ink,.09);
-    poly([0,-.68,t,-.68,t,-1.32,t+.9,-1.32,t+.8,-1.15,t+.12,-1.15,t+.12,-.52,.1,-.52],light);
-    poly([t+.9,-.68,b,-.68,b-.12,-.52,t+.8,-.52],light);
-    poly([b,-.68,b,0,b-.12,0,b-.12,-.52],shade);
-    poly([t+.9,-1.32,t+.9,-.68,t+.8,-.52,t+.8,-1.15],shade);
-    for(let x=.12;x<b-.14;x+=.12)for(let y=-.2;y<0;y+=.08)oval(x,y,.025,.025,shade);
-    line([.1,-.36,b-.18,-.36],ink,.19);
-    line([.16,-.39,b-.25,-.39],neon,.04);
-    line([t+.18,-.95,t+.72,-.95],ink,.14);
-    line(outline,ink,.065);g.restore();return;
+// 共用车叉、圆灯和挡泥板。边斗始终在画面右侧。
+function motorcycle(color,side){
+  const [body,light,shade]=paint[color%4];
+  if(side){
+    line([37,71,105,71],ink,10);
+    panel(106,61,15,32,6,ink);
+    panel(72,43,30,27,8,ink);
+    panel(77,47,20,14,5,'#475158');
+    panel(58,55,55,33,11,ink);
+    panel(62,59,47,25,8,shade);
+    panel(62,59,41,20,7,body);
+    oval(84,61,18,6,ink);
+    line([66,67,99,67,106,62],light,3);
+    box(94,70,8,5,mark);
+    for(let x=68;x<90;x+=5)oval(x,76,1.5,1.5,ink);
+    g.translate(0,30);
+    panel(17,-28,30,47,11,ink);
+    panel(21,-24,22,32,8,shade);
+    panel(24,-21,16,26,6,'#33333b');
+    line([23,-17,41,-17],light,3);
   }
-  const id=[a.w,a.h,a.tanker?'tank':a.color%4].join('/');
+  panel(22,32,20,32,8,ink);
+  line([30,50,30,60],'#515159',3);
+  line([19,49,22,17,42,17,45,49],ink,8);
+  line([19,47,22,20,42,20,45,47],neon,3);
+  line([5,12,15,12,23,21,41,21,49,12,59,12],ink,6);
+  for(const x of [9,55]){oval(x,6,7,6,ink);oval(x,5,4,3,neon)}
+  panel(14,14,36,32,12,ink);
+  panel(18,17,28,24,9,shade);
+  panel(18,17,23,20,8,body);
+  line([21,21,29,19],light,3);
+  oval(32,26,12,11,ink);oval(32,26,8,7,mark);oval(30,24,5,4,white);
+  panel(19,37,26,14,6,ink);panel(22,40,20,7,3,body);
+  box(24,40,10,2,light);
+  for(let x=30;x<41;x+=4)oval(x,45,1,1,ink);
+}
+function vehicle(a,l=a.x,z=a.z,attached=false){
+  const skin=a.kind?'side':a.skin;
+  const id=[a.w,a.h,a.tanker?'tank':a.color%4,skin].join('/');
   const truck=a.w>1,long=a.h===2,tank=a.tanker;
   const w=64*a.w,h=long?94:64,r=long?39:19,b=w-15;
   if(!sprites.has(id))sprites.set(id,surface(w*2,h*2,()=>{
     g.scale(2,2);
-    const [body,light,shade]=paint[tank?1:a.color%4];
+    if(skin==='bike'||skin==='side')return motorcycle(a.color,skin==='side');
+    const palette={fire:0,taxi:1,police:3,van:3};
+    const [body,light,shade]=paint[tank?1:(palette[skin]??a.color%4)];
     for(let x of [4,b-15,b-2])panel(x,h-22,12,21,4,ink);
     poly([2,r,15,2,w-4,2,w,h-24,b,h-5,2,h-5],ink);
     poly([b-2,r,w-5,8,w-3,h-26,b-2,h-11],shade);
@@ -905,13 +928,38 @@ function vehicle(a,l=a.x,z=a.z,attached=false){
     for(let x=b-21;x<b;x+=4)for(let j=0;j<3;j++)oval(x+j%2*2,h-27+j*3,1.25,1.25,'#000b');
     if(!tank)for(let x=18;x<b-4;x+=4)oval(x,9,1,1,'#0008');
     if(truck)for(let x=24;x<b-20;x+=8)box(x,h-18,4,5,asphalt);
+    if(skin==='fire'){
+      const top=r-14;
+      for(let dy of [0,9])line([25,top+dy,b-6,top+dy],ink,4);
+      for(let x=29;x<b-7;x+=9)line([x,top,x-3,top+9],white,3);
+      box(4,h-26,b-6,5,white);
+      for(let x of [6,b-15]){box(x,r-9,12,8,ink);box(x+2,r-8,8,5,neon)}
+    }else if(skin==='van'){
+      poly([b+1,39,w-5,16,w-5,39,b+1,56],ink);
+      line([b+2,39,w-6,26],neon,2);
+      box(4,h-28,b-6,8,ink);
+      line([17,h-27,24,h-22,32,h-27,26,h-26,24,h-24,22,h-26],sky,2);
+      for(let x of [16,24,32])line([x,29,x+6,12],white,3);
+    }else if(skin==='police'||skin==='taxi'){
+      panel(10,6,33,13,3,ink);
+      box(4,38,b-6,7,ink);
+      if(skin==='police'){
+        box(13,9,12,7,sky);box(27,9,13,7,neon);
+        box(16,10,6,2,white);box(29,10,6,2,white);
+        poly([20,37,30,37,29,43,25,46,21,43],mark);
+      }else{
+        box(13,8,27,9,mark);
+        g.fillStyle=ink;g.font='bold 9px sans-serif';g.fillText('TAXI',15,16);
+        for(let x=5;x<44;x+=4)box(x,38+(x%8===5?0:3),4,3,white);
+      }
+    }
   }));
   const s=size(z),cx=px(l+a.w/2,z),ww=s*a.w*.96;
   const height=s*(long?1.29:truck?.81:.87)*(attached?1-.14*lift:1);
   // 在拱后先上升，再向坡底俯冲。
   const hidden=clamp((z-CFG.crest+1.65)/1.65,0,1);
   const y=py(z)+height*hidden-8*clamp((z-CFG.active)/4,0,1);
-  g.save();g.translate(cx,y);g.scale(cx>center(z)?-1:1,1);
+  g.save();g.translate(cx,y);g.scale(!a.kind&&skin!=='taxi'&&cx>center(z)?-1:1,1);
   oval(0,-2,ww*.49,s*.14,'#000b');
   g.drawImage(sprites.get(id),-ww/2,-height,ww,height);
   g.restore();
