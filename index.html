@@ -79,11 +79,30 @@ button{min-width:var(--target);min-height:var(--target)}
 #rate[aria-pressed=true]{background:#FBFF12;color:#222}
 #music[aria-pressed=false]{color:#aaa;border-color:#aaa}
 .ctrl{touch-action:manipulation}
+#ranking,#nickname{position:absolute;top:11em;left:12em;pointer-events:auto;font:inherit;background:#101010;color:#FBFF12;border:2em solid #41EAD4;height:44em;width:96em}
+#ranking span{font-size:17em}
+#nickname{left:116em;width:130em;display:grid}
+#nickname input{min-width:0;background:transparent;color:white;font:bold 16em sans-serif;text-align:center;user-select:text;-webkit-user-select:text}
+#board{width:min(340px,94vw);max-height:92dvh;background:#17151c;color:white;border:3px solid #41EAD4;box-shadow:5px 5px #FF206E;font-size:16px;line-height:1.8;touch-action:pan-y}
+#board::backdrop{background:#080414cf}
+#board button{float:right;background:#FBFF12;border:none;font-weight:bold;cursor:pointer;min-height:36px}
+#today{color:#41EAD4;overflow-wrap:anywhere;clear:both}
+#topTen{padding-left:2em;margin:.5em 0}
+#topTen li{border-top:1px dashed #ffffff40;overflow-wrap:anywhere}
+#topTen b,#board strong{color:#FBFF12}
+#topTen b{float:right}
 </style>
 </head>
 <body>
 <div id="stage"><canvas tabindex="-1" role="img" aria-label="磁力鼠，横拖或按左右方向键换道吸附来车，横向拼满四格消除。"></canvas>
+<dialog id="board" aria-label="距离排行榜">
+<form method="dialog"><button>关闭</button></form>
+<strong>历史最远 TOP 10</strong>
+<div id="today"></div><ol id="topTen"></ol><small id="upload" role="status"></small>
+</dialog>
 <main id="ui">
+<button id="ranking"><span>排行榜</span></button>
+<label id="nickname"><input id="player" maxlength="12" placeholder="昵称 · 无名鼠" aria-label="公开排行榜昵称"></label>
 <section id="hud" hidden><div><small id="distanceLabel">距离</small><b id="meters"></b></div><div><small>得分</small><b id="points"></b></div><div><small>消除</small><b id="lines"></b></div></section>
 <section id="result" hidden>
 <h1 id="headline">本局结束</h1><p id="reason"></p>
@@ -343,9 +362,69 @@ function reset(){
 }
 reset();
 function car(x,z,w,h,color){return {x,z,w,h,color}}
+const scoresURL='https://ypozvafqnlhhtdbqtfzm.supabase.co/rest/v1/scores';
+const publishable='sb_publishable_xXfD9ArnU3WPUAlH7XcK_w_5fxC_SLd';
+const player=$('player'), board=$('board');
+try{player.value=localStorage.getItem('magnetMouse.name')||''}catch{}
+player.oninput=()=>{try{localStorage.setItem('magnetMouse.name',player.value)}catch{}};
+async function scoresRequest(query,entry){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),6000);
+  try{
+    const headers={apikey:publishable,Authorization:'Bearer '+publishable};
+    const options={headers,signal:controller.signal};
+    if(entry){
+      headers['Content-Type']='application/json';
+      Object.assign(options,{method:'POST',body:JSON.stringify(entry),keepalive:true});
+    }
+    const response=await fetch(scoresURL+query,options);
+    if(!response.ok)throw Error(response.status);
+    if(!entry)return await response.json();
+  }finally{clearTimeout(timer)}
+}
+let boardRequest=0;
+async function loadBoard(){
+  const request=++boardRequest;
+  const midnight=new Date();
+  midnight.setHours(0,0,0,0);
+  const query='?select=*&order=distance.desc&limit=';
+  const today=$('today'),list=$('topTen');
+  today.textContent='正在加载…';list.replaceChildren();
+  try{
+    const [rows,daily]=await Promise.all([
+      scoresRequest(query+'10'),
+      scoresRequest(query+'1&created_at=gte.'+midnight.toISOString())
+    ]);
+    if(request!==boardRequest)return;
+    const nameOf=row=>String(row.name||'无名鼠').slice(0,12);
+    today.textContent='今日最远 · '+(daily.length?nameOf(daily[0])+' '+daily[0].distance+' 米':'暂无记录');
+    if(!rows.length)list.textContent='暂无历史记录';
+    for(const row of rows){
+      const item=document.createElement('li'),meters=document.createElement('b');
+      meters.textContent=row.distance+' 米';
+      item.append(meters,nameOf(row));list.append(item);
+    }
+  }catch{
+    if(request===boardRequest)today.textContent='排行榜暂时不可用，请稍后重新打开';
+  }
+}
+$('ranking').onclick=()=>{board.showModal();loadBoard()};
+async function uploadRound(run){
+  const status=$('upload');
+  status.textContent='本局上报中…';
+  try{
+    await scoresRequest('',{name:player.value.trim()||'无名鼠',distance:Math.floor(dist),score,lines,version:'v3'});
+    if(run!==roundId)return;
+    status.textContent='本局已上报';
+    if(board.open)loadBoard();
+  }catch{
+    if(run===roundId)status.textContent='本局上报失败';
+  }
+}
 function start(){
   if(mode!=='title'&&mode!=='end')return;
   $('shareBox').hidden=true;
+  player.blur();$('nickname').hidden=$('ranking').hidden=true;
   roundId++;openingRecord=record;
   reset(); paused=false;scroll=clock=0;last=null;$('record').hidden=true;$('pause').hidden=false; mode='run';scene=null;
   setRate(1);$('rate').hidden=false;playMusic();
@@ -370,6 +449,9 @@ function award(points){
   }catch{}
 }
 function end(reason){
+  if(mode==='end')return;
+  $('ranking').hidden=false;
+  uploadRound(roundId);
   mode='end';$('rate').hidden=true;drag=null;$('pause').hidden=true;
   $('headline').textContent=score>openingRecord?'★ 刷新纪录！':'本局结束';
   $('shareBox').hidden=$('share').hidden=false;
@@ -448,6 +530,8 @@ function move(step){
   if(lane!==prev)turn=(lane-prev)*.24;
 }
 addEventListener('keydown',e=>{
+  if(board.open||e.isComposing)return;
+  if(e.target===player&&e.key!=="Enter")return;
   if(e.ctrlKey||e.metaKey||e.altKey||e.target===$('manual'))return;
   if(e.key==='Enter'&&e.target?.tagName==='BUTTON'){
     if(e.repeat)e.preventDefault();
@@ -718,6 +802,7 @@ function tick(dt){
   if((nextCar-=travel)<=0)spawn();
   if(wave)wave.z+=dt*(20+wave.power*2);
   for(const a of cars){
+    const previousZ=a.z;
     a.z-=a.missed?dz:travel;
     if(a.z>CFG.active||a.missed)continue;
     if(wave&&a.z<=wave.z&&abs(a.x+a.w/2-wave.x)<2.25+wave.power*.6+a.w/2){
@@ -731,6 +816,8 @@ function tick(dt){
       continue;
     }
     const z=front(x,a.w);
+    // 横移后已在该列前缘后方的车永久错过。
+    if(previousZ<z){a.missed=true;continue}
     if(!a.pulling&&a.z-z<=1.35){
       a.pulling=true;
       effect('pull');
