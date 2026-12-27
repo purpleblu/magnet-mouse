@@ -72,7 +72,7 @@ button{min-width:var(--target);min-height:var(--target)}
 <body>
 <div id="stage"><canvas tabindex="-1" role="img" aria-label="磁力鼠，横拖或按左右方向键换道吸附来车，横向拼满四格消除。"></canvas>
 <main id="ui">
-<section id="hud" hidden><div><small>距离</small><b id="meters"></b></div><div><small>得分</small><b id="points"></b></div><div><small>消除</small><b id="lines"></b></div></section>
+<section id="hud" hidden><div><small id="distanceLabel">距离</small><b id="meters"></b></div><div><small>得分</small><b id="points"></b></div><div><small>消除</small><b id="lines"></b></div></section>
 <section id="result" hidden>
 <h1 id="headline">本局结束</h1><p id="reason"></p>
 <div>行驶距离<b id="finalDist"></b></div><div>消除排数<b id="finalRows"></b></div><div>最高连消<b id="finalCombo"></b></div><div>得分<b id="finalScore"></b></div>
@@ -94,6 +94,7 @@ button{min-width:var(--target);min-height:var(--target)}
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
   lanes:6, cols:4, rows:6, speed:3.3, acceleration:0.039, topSpeed:7.2,
+  pressureStart:4000, pressureStep:1000, pressureMax:6, speedStep:0.12, gapStep:0.05, wideStep:1,
   startGap:5.8, gap:4.3, rampMeters:1800, wideMeters:700, tripleMeters:2100, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
   tankMeters:1000, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
@@ -186,6 +187,7 @@ function start(){
 }
 function hud(){
   const update=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
+  update('distanceLabel',dist>CFG.pressureStart&&dist<=CFG.pressureStart+80?'高压区':'距离');
   update('meters',Math.floor(dist)+'m');update('points',String(score));update('lines',lines+'排');
 }
 function award(points){
@@ -307,6 +309,9 @@ function needsExit(x,w,h){
   wall.pop();
   return blocked;
 }
+function pressure(){
+  return dist<=CFG.pressureStart?0:Math.min(CFG.pressureMax,Math.ceil((dist-CFG.pressureStart)/CFG.pressureStep));
+}
 function spawn(){
   if(serial<2){
     cars.push(car(3+serial,13,1,1,2+serial));
@@ -320,8 +325,10 @@ function spawn(){
   if(!shape){
     const maxWidth=dist<CFG.wideMeters?1:dist<CFG.tripleMeters?2:3;
     const shapes=CFG.shapes.filter(([w])=>w<=maxWidth);
-    let p=rand(shapes.reduce((s,v)=>s+v[2],0));
-    shape=shapes.find(s=>(p-=s[2])<0);
+    const extra=pressure()*CFG.wideStep;
+    const weight=([w,h,base])=>base+(w===2&&h===2?extra:0);
+    let p=rand(shapes.reduce((s,v)=>s+weight(v),0));
+    shape=shapes.find(s=>(p-=weight(s))<0);
     // 先留出前方间隔。连续三格车共用上一辆已留的间隔。
     if(shape[0]===3&&!lastTriple){
       pendingTriple=shape;nextCar=CFG.tripleGap;
@@ -340,7 +347,7 @@ function spawn(){
   if(dist>=CFG.tankMeters)tankLeft=tanker?tankInterval():tankLeft-1;
   cars.push({...car(x,13,w,h,(serial++ + 2)%4),tanker});
   const progress=Math.min(1,dist/CFG.rampMeters);
-  const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress;
+  const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress-pressure()*CFG.gapStep;
   nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5+(lastTriple?CFG.tripleGap:0);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
@@ -436,7 +443,7 @@ function tick(dt){
     return;
   }
   age+=dt;boost=Math.max(0,boost-dt);
-  speed=Math.min(CFG.topSpeed,CFG.speed+age*CFG.acceleration);
+  speed=Math.min(CFG.topSpeed,CFG.speed+age*CFG.acceleration)+pressure()*CFG.speedStep;
   const dz=dt*speed*(boost>0?CFG.boostFactor:1);
   dist+=dz*CFG.metersPerCell;scroll+=dz;
   // 已在路上的后车与生成计时一起延迟，保留原本的车距。
