@@ -67,6 +67,12 @@ button{min-width:var(--target);min-height:var(--target)}
 #hud b{white-space:nowrap;letter-spacing:-.05em}
 #meters{font-size:16em}
 #manual{height:6em}
+#rate,#music{top:calc(17em + max(var(--target),44em))}
+.end #music{top:11em}
+#music{right:calc(15em + max(var(--target),42em))}
+#rate[aria-pressed=true]{background:#FBFF12;color:#222}
+#music[aria-pressed=false]{color:#aaa;border-color:#aaa}
+.ctrl{touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -84,8 +90,11 @@ button{min-width:var(--target);min-height:var(--target)}
 <textarea id="manual" rows="4" readonly hidden aria-label="手动复制战绩"></textarea>
 </section>
 <span id="record"></span>
+<audio id="bgm" src="bgm.mp3" loop preload="none"></audio>
+<button class="ctrl" id="rate" hidden aria-label="切换游戏速度" aria-pressed="false"><span id="rateLabel">1x</span></button>
+<button class="ctrl" id="music" aria-label="背景音乐" aria-pressed="true"><span id="musicLabel">♫</span></button>
 <button class="ctrl" id="pause" hidden aria-label="暂停"><span>Ⅱ</span></button>
-<button class="ctrl" id="sound" aria-label="静音" aria-pressed="false"><span id="soundLabel">声</span></button>
+<button class="ctrl" id="sound" aria-label="音效静音" aria-pressed="false"><span id="soundLabel">声</span></button>
 <button id="go" aria-label="开始游戏">开始游戏</button>
 <span id="tip"></span>
 </main></div>
@@ -93,11 +102,11 @@ button{min-width:var(--target);min-height:var(--target)}
 'use strict';
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
-  lanes:6, cols:4, rows:6, speed:3.3, acceleration:0.039, topSpeed:7.2,
+  lanes:6, cols:4, rows:6, speed:4.6, acceleration:0.039, topSpeed:7.2,
   pressureStart:4000, pressureStep:1000, pressureMax:6, speedStep:0.12, gapStep:0.05, wideStep:1,
-  startGap:5.8, gap:4.3, rampMeters:1800, wideMeters:700, tripleMeters:2100, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  openingGap:4.3, startGap:5.8, gap:4.3, crest:17, active:13, wideAt:6.85, tripleAt:22, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
-  tankMeters:1000, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
+  tankAt:14, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
   points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,16],[2,1,26],[2,2,6],[3,1,5],[3,2,2]]
 };
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
@@ -152,6 +161,27 @@ $('sound').onclick=()=>{
   $('sound').setAttribute('aria-pressed',String(muted));
   if(muted)audio?.suspend().catch(()=>{});else unlock();
 };
+let rate=1,musicOn=true;
+const bgm=$('bgm');
+bgm.volume=.55;
+function playMusic(){
+  if(musicOn&&bgm.paused){
+    try{bgm.play()?.catch(()=>{})}catch{}
+  }
+}
+$('music').onclick=()=>{
+  musicOn=!musicOn;
+  $('music').setAttribute('aria-pressed',String(musicOn));
+  $('musicLabel').textContent=musicOn?'♫':'关';
+  if(!musicOn)bgm.pause();
+  else if(mode!=='title')playMusic();
+};
+function setRate(value){
+  rate=value;
+  $('rateLabel').textContent=value+'x';
+  $('rate').setAttribute('aria-pressed',String(value!==1));
+}
+$('rate').onclick=()=>setRate(rate===1?1.5:1);
 function pause(value){
   if(mode!=='run'&&mode!=='crash')return;
   paused=value;last=null;drag=null;
@@ -161,13 +191,13 @@ function pause(value){
 }
 $('pause').onclick=()=>pause(true);
 
-let openingRecord,roundId=0;
+let debut,previousWidth,widthRun,openingRecord,roundId=0;
 let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,absorbed,speed,nextCar,serial,pendingTriple,lastTriple;
 let stop,shake,kick,impact,clearFX,boost,wave,flying,bits,popup,drag;
 let tankLeft,hold,blast,turn,fright,jump,crash;
 function tankInterval(){return CFG.tankMin+rand(CFG.tankMax-CFG.tankMin+1)}
 function reset(){
-  tankLeft=tankInterval();hold=turn=fright=jump=crash=0;blast=null;
+  debut=previousWidth=widthRun=0;tankLeft=tankInterval();hold=turn=fright=jump=crash=0;blast=null;
   lane=1; wall=[]; cars=[]; age=dist=score=lines=combo=best=absorbed=serial=0;
   speed=CFG.speed; nextCar=0; pendingTriple=null; lastTriple=false; stop=shake=kick=boost=0;
   clearFX=wave=impact=popup=drag=null; flying=[];bits=[];
@@ -179,9 +209,8 @@ function start(){
   $('shareBox').hidden=true;
   roundId++;openingRecord=record;
   reset(); paused=false;scroll=clock=0;last=null;$('record').hidden=true;$('pause').hidden=false; mode='run';scene=null;
-  // 保持居中即可拼满首排，后两辆从远端依次进入。
-  cars=[car(1,4,1,1,0),car(2,4+CFG.startGap,1,1,1)];
-  nextCar=cars[1].z+CFG.startGap-13; // 第三辆进入时与第二辆相隔 startGap
+  setRate(1);$('rate').hidden=false;playMusic();
+  spawn();
   $('go').hidden=$('result').hidden=$('tip').hidden=true;
   $('ui').className=''; $('hud').hidden=false;hud();
 }
@@ -202,7 +231,7 @@ function award(points){
   }catch{}
 }
 function end(reason){
-  mode='end';drag=null;$('pause').hidden=true;
+  mode='end';$('rate').hidden=true;drag=null;$('pause').hidden=true;
   $('headline').textContent=score>openingRecord?'★ 刷新纪录！':'本局结束';
   $('shareBox').hidden=$('share').hidden=false;
   $('notice').textContent='';
@@ -312,19 +341,28 @@ function needsExit(x,w,h){
 function pressure(){
   return dist<=CFG.pressureStart?0:Math.min(CFG.pressureMax,Math.ceil((dist-CFG.pressureStart)/CFG.pressureStep));
 }
+// 首秀前空出至少 9 格，冲刺也不会压缩车距。
+const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt];
 function spawn(){
-  if(serial<2){
-    cars.push(car(3+serial,13,1,1,2+serial));
+  if(serial<4){
+    cars.push(car(serial+1,CFG.crest,1,1,serial));
     serial++;
-    nextCar=CFG.startGap;
+    nextCar=serial===4?9:CFG.openingGap;
     return;
   }
-  let shape=pendingTriple;
-  const tanker=dist>=CFG.tankMeters&&tankLeft===1;
+  const until=(debuts[debut]??Infinity)-age;
+  if(until>0&&until*speed<9){
+    nextCar=until*speed;
+    return;
+  }
+  const intro=until<=0;
+  const tanker=intro?debut===1:tankLeft===1;
+  let shape=age<5?[1,1]:intro?[[2,1],[1,2],[3,1]][debut]:pendingTriple;
   if(tanker)shape=[1,2];
   if(!shape){
-    const maxWidth=dist<CFG.wideMeters?1:dist<CFG.tripleMeters?2:3;
-    const shapes=CFG.shapes.filter(([w])=>w<=maxWidth);
+    const maxWidth=debut<3?2:3;
+    const mix=debut===3&&age<CFG.denseAt&&widthRun>=2;
+    const shapes=CFG.shapes.filter(([w])=>w<=maxWidth&&(!mix||w!==previousWidth));
     const extra=pressure()*CFG.wideStep;
     const weight=([w,h,base])=>base+(w===2&&h===2?extra:0);
     let p=rand(shapes.reduce((s,v)=>s+weight(v),0));
@@ -337,18 +375,24 @@ function spawn(){
   }
   pendingTriple=null;
   const [w,h]=shape;
+  widthRun=w===previousWidth?widthRun+1:1;
+  previousWidth=w;
   lastTriple=w===3;
   let x=rand(CFG.lanes-w+1);
+  if(intro){
+    // 首辆宽车贴边，需要选择换道接住或留中弹飞。
+    x=[rand(2)*4,2+rand(2),rand(2)*3][debut++];
+  }
   // 六车道中央只有单格和双格车可能无解。向外移一格，留出驶过或擦边的选择。
   if(!tanker&&needsExit(x,w,h)){
     const left=w===1 ? x===2 : rand(2)===0;
     x+=left?-1:1;
   }
-  if(dist>=CFG.tankMeters)tankLeft=tanker?tankInterval():tankLeft-1;
-  cars.push({...car(x,13,w,h,(serial++ + 2)%4),tanker});
-  const progress=Math.min(1,dist/CFG.rampMeters);
+  if(debut>=2)tankLeft=tanker?tankInterval():tankLeft-1;
+  cars.push({...car(x,CFG.crest,w,h,serial++%4),tanker});
+  const progress=clamp((age-CFG.denseAt)/CFG.rampTime,0,1);
   const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress-pressure()*CFG.gapStep;
-  nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5+(lastTriple?CFG.tripleGap:0);
+  nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5+(lastTriple?CFG.tripleGap:intro?3.2:0);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
 function front(x,w){
@@ -443,7 +487,7 @@ function tick(dt){
     return;
   }
   age+=dt;boost=Math.max(0,boost-dt);
-  speed=Math.min(CFG.topSpeed,CFG.speed+age*CFG.acceleration)+pressure()*CFG.speedStep;
+  speed=Math.min(CFG.topSpeed,CFG.speed+Math.max(0,age-CFG.denseAt)*CFG.acceleration)+pressure()*CFG.speedStep;
   const dz=dt*speed*(boost>0?CFG.boostFactor:1);
   dist+=dz*CFG.metersPerCell;scroll+=dz;
   // 已在路上的后车与生成计时一起延迟，保留原本的车距。
@@ -452,7 +496,7 @@ function tick(dt){
   if(wave)wave.z+=dt*(20+wave.power*2);
   for(const a of cars){
     a.z-=a.missed?dz:dz-delay;
-    if(a.z<0&&a.missed)continue;
+    if(a.z>CFG.active||a.z<0&&a.missed)continue;
     if(wave&&a.z<=wave.z&&abs(a.x+a.w/2-wave.x)<2.25+wave.power*.6+a.w/2){
       flying.push({...a,t:0,dir:a.x+a.w/2<wave.x?-1:1});a.gone=true;
       burst(px(a.x+a.w/2,a.z),py(a.z),8,'#fff');continue;
@@ -466,15 +510,18 @@ function tick(dt){
     if(a.z<=z){a.gone=true;attach(a,x,z);break}
   }
   cars=cars.filter(a=>!a.gone&&a.z>-5);
-  if(wave&&wave.z>13)wave=null;
+  if(wave&&wave.z>CFG.active)wave=null;
 }
 
 // 绘图。z=0 是滑板前沿，z 正向指向远处。
 function py(z){
   if(mode==='title')return base-(base-horizon)*z/(5.6+.3*z);
-  return base-(base-horizon)*z/(7.8+.4*z);
+  // 坡底一阶连续，坡顶恰好落在地平线。
+  const u=Math.max(0,(z-CFG.active)/(CFG.crest-CFG.active));
+  const rise=1-CFG.crest/(7.8+.62*CFG.crest);
+  return base-(base-horizon)*(z/(7.8+.62*z)+rise*u*u);
 }
-function size(z){return unit*(1-.60*(base-py(z))/(base-horizon))}
+function size(z){return unit*(1-(mode==='title'?.60:.79)*(base-py(z))/(base-horizon))}
 function px(l,z){return X+(l-3)*size(z)}
 function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(round(x),round(y),round(w),round(h))}
 function poly(v,c){
@@ -538,7 +585,16 @@ function strip(l,r,a,b,c){
 function road(){
   if(!scene)scene=surface(W,H,landscape);
   stamp(scene,0,0,W,H);
-  const a=-7.6,b=mode==='title'?8:13;
+  const a=-7.6,b=mode==='title'?8:CFG.crest;
+  if(mode!=='title'){
+    const half=size(b)*3.4;
+    for(const d of [-1,1])box(X+d*half-2,horizon-27,4,28,asphalt);
+    box(X-half-4,horizon-34,half*2+8,12,asphalt);
+    for(let i=-2;i<=2;i++){
+      const x=X+14*i;
+      line([x-4,horizon-30,x,horizon-26,x+4,horizon-30],mark,2);
+    }
+  }
   strip(-.3,6.3,a,b,asphalt);
   for(const l of [0,6])strip(l-.04,l+.04,a,b,mark);
   g.beginPath();g.fillStyle=mark;
@@ -625,43 +681,64 @@ const paint=[
  [neon,white,'#087e77'],[white,neon,'#919999']
 ];
 const sprites=new Map();
+// 每格 28×29，统一外壳、双侧轮、青色玻璃反光和前灯。
+function panel(x,y,w,h,r,c){
+  g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill();
+}
+function chassis(w,h,[body,light,shade]){
+  for(const x of [0,w-6])for(const y of [4,h-10]){
+    panel(x,y,6,9,2,ink);box(x+1,y+2,4,1,asphalt);
+  }
+  panel(2,0,w-4,h,5,ink);
+  panel(3,1,w-6,h-3,4,shade);
+  panel(4,2,w-8,h-7,3,body);
+  box(7,2,w-14,2,light);
+  panel(5,5,w-10,h-12,3,asphalt);
+  for(let x=8;x<w-9;x+=12)
+    poly([x,h-14,x+4,h-14,x,h-9,x-3,h-9],neon);
+  panel(7,7,w-14,h-21,2,body);
+  box(8,7,w-16,2,light);
+  for(const x of [5,w-11]){
+    panel(x,h-7,6,5,2,ink);panel(x+1,h-6,4,3,1,white);
+  }
+  box(w/2-3,h-5,6,2,ink);box(w/2-2,h-2,4,1,neon);
+}
+function cylinder(){
+  const metal=g.createLinearGradient(3,0,25,0);
+  for(const [p,c] of [[0,'#b09c00'],[.22,white],[.35,mark],[.72,mark],[1,'#b09c00']])
+    metal.addColorStop(p,c);
+  panel(1,0,26,42,11,ink);panel(3,2,22,38,10,metal);
+  oval(14,35,10,5,'#b09c00');oval(14,34,9,4,mark);
+  for(const y of [7,28])for(let i=3;i<21;i+=7)
+    poly([i,y+6,i+4,y,i+8,y,i+4,y+6],ink);
+  disc(14,21,9,ink);
+  poly([10,26,8,21,11,17,12,20,15,13,20,21,18,26,14,28],sky);
+  poly([12,25,15,19,17,25,14,27],white);
+}
 function vehicle(a,l=a.x,z=a.z){
   const id=[a.w,a.h,a.tanker?"tank":a.color].join('/');
   const w=a.w*28,h=a.h*29;
   if(!sprites.has(id))sprites.set(id,surface(w,h,()=>{
-    const [c,light,shade]=paint[a.color%paint.length],hh=h-6;
-    for(let x of [0,w-5])for(let y of [5,h-9])bevel(x,y,5,8,1,ink);
-    bevel(2,0,w-4,h,4,ink);bevel(3,1,w-6,h-3,3,shade);
-    bevel(4,2,w-8,h-7,3,c);box(6,2,w-12,2,light);
-    bevel(5,4,w-10,hh-6,2,ink);box(7,5,w-14,3,'#222222');
-    box(6,hh-8,w-12,6,'#101010');box(7,hh-7,w-14,3,'#222222');
-    poly([9,hh-7,13,hh-7,10,hh-4,6,hh-4],'#41EAD4');
-    poly([15,hh-7,17,hh-7,14,hh-4,12,hh-4],'#41EAD4');
-    bevel(7,7,w-14,hh-16,2,c);box(8,7,w-16,2,light);
-    box(4,7,1,h-16,light);box(w-5,9,1,h-18,shade);
-    if(a.h===2){for(let i=0;i<3;i++)box(9,14+i*4,w-18,2,shade)}
-    if(a.w>=2)for(let i of [-5,1])box(w/2+i,8,4,hh-16,light);
-    box(7,hh-1,w-14,2,light);
-    for(let x of [5,w-10]){box(x,h-6,5,4,ink);oval(x+2.5,h-4,2.6,1.5,"#fff")}
-    box(w/2-3,h-5,6,2,ink);box(w/2-2,h-2,4,1,'#41EAD4');
-    if(a.tanker){
-      bevel(1,0,26,43,7,ink);bevel(3,2,22,39,6,mark);
-      box(5,7,3,29,white);box(21,6,3,31,'#cf9a00');
-      for(const y of [7,31])for(let i=3;i<22;i+=7)
-        poly([i,y+6,i+4,y,i+8,y,i+4,y+6],ink);
-      disc(14,22,9,ink);
-      poly([10,27,8,22,11,18,12,21,15,14,20,22,18,27,14,29],'#ff4024');
-      poly([12,26,15,20,17,26,14,28],white);
+    const colors=paint[a.tanker?1:a.color%paint.length];
+    chassis(w,h,colors);
+    if(a.tanker)cylinder();
+    else{
+      if(a.h===2)for(let i=0;i<3;i++)box(9,16+i*7,w-18,2,colors[2]);
+      if(a.w>=2)for(const dx of [-5,1])box(w/2+dx,8,4,h-22,colors[1]);
     }
-    box(1,h-14,4,2,ink);box(w-5,h-14,4,2,ink);
   }));
-  const y=py(z),t=py(z+a.h)-3,cx=px(l+a.w/2,z+.5*a.h),ww=size(z+.5*a.h)*a.w-4;
+  const y=py(z),t=py(z+a.h)-3,cx=px(l+a.w/2,z+.5*a.h),ww=(size(z+.5*a.h)-2)*a.w;
+  if(mode!=='title'&&z>CFG.active){
+    const scale=1-.4*clamp((z-CFG.active)/(CFG.crest-CFG.active),0,1)**2;
+    g.save();g.translate(cx,y);g.scale(scale,scale);g.translate(-cx,-y);
+  }
   bevel(cx-ww*.46,t+4,ww*.92,y-t,6,'#00000099');
   if(a.tanker){
-    g.save();g.shadowColor=mark;g.shadowBlur=10;
+    g.save();g.shadowColor=mark;g.shadowBlur=Math.min(10,ww*.23);
     bevel(cx-ww/2,t,ww,y-t,5,mark);g.restore();
   }
   stamp(sprites.get(id),cx-ww/2,t,ww,y-t-1);
+  if(mode!=='title'&&z>CFG.active)g.restore();
 }
 // 角色分层以三倍分辨率缓存，旋转时保留圆润轮廓。
 function disc(x,y,r,c,ry=r){oval(x,y,r,ry,c)}
@@ -970,7 +1047,7 @@ const demo=[car(1,0,1,1,0),car(2,0,1,1,1),car(4,0,1,1,3),car(3,1.73,1,1,2),
   car(1,2.55,1,2,4),car(4,4.07,1,1,5),car(2,5.35,1,1,1),car(0,6.62,1,1,3),car(5,6.95,1,1,0)];
 function draw(){
   const title=mode==='title';
-  horizon=round(H*(title?.26:.12));base=round(H*(title?.59:.717));
+  horizon=round(H*(title?.26:.245));base=round(H*(title?.59:.739));
   g.save();
   if(shake>0&&mode==='run'){
     g.translate(X,H/2);g.scale(1.035,1.035);g.translate(-X+shake*(rand(46)-23),-H/2+shake*(rand(46)-23));
@@ -981,7 +1058,7 @@ function draw(){
     logo();
   }else{
     g.save();g.beginPath();g.rect(0,horizon,W,H);g.clip();
-    for(const a of cars)vehicle(a);
+    for(let i=cars.length-1;i>=0;i--)vehicle(cars[i]);
     g.restore();
     for(const b of wall){
       const d=b.x+b.w/2-2;
@@ -997,6 +1074,7 @@ function frame(now){
   if(paused||document.hidden){last=null;requestAnimationFrame(frame);return}
   let dt=last===null?0:clamp((now-last)/1000,0,.08);last=now;
   if(mode!=='end'){
+    if(mode==='run'||mode==='crash')dt*=rate;
     clock+=dt;
     if(mode==='title')scroll+=dt*1.15;
     else{
