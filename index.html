@@ -108,9 +108,9 @@ button{min-width:var(--target);min-height:var(--target)}
 'use strict';
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
-  lanes:6, cols:4, rows:6, speed:5.1, acceleration:0.039, topSpeed:6.9,
-  pressureStart:1800, pressureStep:550, pressureMax:8, speedStep:0.22, gapStep:0.085, wideStep:1,
-  openingGap:2.35, startGap:5.45, gap:5.3, crest:20, active:14, wideAt:10, tripleAt:26, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  lanes:6, cols:4, rows:6, speed:6.1, acceleration:0.047, topSpeed:8.3,
+  pressureStart:1800, pressureStep:550, pressureMax:8, speedStep:0.21, gapStep:0.025, wideStep:1,
+  openingGap:2.35, startGap:5.45, gap:5.3, crest:20, active:14, wideAt:10, tripleAt:26, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, lateJitter:0.35, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
   tankAt:18, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
   points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,16],[2,1,26],[2,2,6],[3,1,5],[3,2,2]]
@@ -591,7 +591,8 @@ function spawn(){
   const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress-pressure()*CFG.gapStep;
   const wideGap=lastTriple?CFG.tripleGap*(1-pressure()/12):0;
   // 车距超过最高存活堆高，保证接触顺序与预检枚举顺序一致。
-  nextCar=(!debut?5.3:Math.max(CFG.rows-1+.1,gap))+Math.random()*CFG.gapJitter+(h-1)*0.5+(intro?5:wideGap);
+  const jitter=CFG.gapJitter+(CFG.lateJitter-CFG.gapJitter)*pressure()/CFG.pressureMax;
+  nextCar=(!debut?5.3:Math.max(CFG.rows-1+.1,gap))+Math.random()*jitter+(h-1)*0.5+(intro?5:wideGap);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
 // 边斗摩托底排占满车宽，落点取整段最高处。上排仅占一格。
