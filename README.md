@@ -1,6 +1,6 @@
 # Magnet Mouse · 磁力鼠
 
-[直接开玩](https://purpleblu.github.io/magnet-mouse/)
+[直接开玩](https://purpleblu.github.io/magnet-mouse/) · [小游戏发布页模板](./template/index.html)
 
 左右换道，让磁力鼠把来车吸到悬浮滑板前方，每拼满一横排四格就能释放冲击波，掀飞来车并向前冲刺。
 

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磁力鼠 MAGNET MOUSE · 李淇凡</title>
+<style>
+:root{--sky:#FF206E;--ink:#222222;--sign:#FBFF12;--tube:#41EAD4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--tube);font:600 17px/1.65 Arial,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:inherit;text-underline-offset:5px}
+a:focus-visible,iframe:focus-visible{outline:4px dashed currentColor;outline-offset:6px}
+h1,h2,h3,p,figure{margin:0}
+.wrap{width:min(88%,1280px);margin:auto}
+header{background:var(--sky);color:var(--ink);position:relative;isolation:isolate;overflow:hidden}
+nav,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+nav{border-bottom:3px solid;padding:18px 0;font-size:15px}
+nav a{text-decoration:none}
+nav a:hover{text-decoration:underline}
+.brand{margin-right:auto;font:1000 italic 21px Arial,sans-serif;letter-spacing:-1px}
+.brand:before{content:"";display:inline-block;width:30px;height:17px;background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 10px);transform:skew(-23deg);margin-right:8px}
+.hero{position:relative;padding:clamp(60px,7vw,108px) 0 clamp(130px,12vw,195px)}
+h1,h2,.display{font:1000 min(11.6vw,169px)/.82 Arial,sans-serif;letter-spacing:-.075em;transform:rotate(-5deg) skew(-12deg);transform-origin:left bottom;-webkit-text-stroke:.035em}
+h1{width:max-content;margin-left:1%;position:relative}
+h1 span{display:block;text-shadow:5px 5px var(--tube)}
+h1 b{position:absolute;left:92%;bottom:1%;font:bold .18em/1.05 sans-serif;letter-spacing:0;background:var(--sign);padding:.25em;writing-mode:vertical-rl;white-space:nowrap}
+.hero p{font-size:clamp(18px,2vw,32px);font-weight:1000;margin:28px 0 20px}
+.btn{display:inline-flex;align-items:center;gap:1.5em;justify-content:center;padding:12px 26px;font-size:21px;font-weight:1000;background:var(--sign);color:var(--ink);border:3px solid var(--ink);box-shadow:6px 6px var(--ink);text-decoration:none;transform:skew(-9deg);transition:.16s}
+.btn:hover{background:var(--tube);transform:skew(-9deg) translateY(-3px)}
+.btn:active{box-shadow:none;translate:4px 4px}
+.art{position:absolute;right:-6%;width:53%;top:45%;transform:translateY(-50%);z-index:-1}
+.city{position:absolute;width:100%;bottom:-1px;height:23%;z-index:-2;fill:var(--ink)}
+section{padding:74px 0}
+h2{font-size:clamp(38px,5vw,80px);letter-spacing:-.04em;transform:skew(-10deg);line-height:1.1}
+small{display:block;font:bold 14px/2 monospace;letter-spacing:.09em;margin-bottom:10px}
+.play,.split{display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center}
+figure{text-align:center}
+iframe{display:block;margin:0 auto 16px;width:min(100%,390px,45svh);aspect-ratio:9/16;border:3px solid var(--tube);box-shadow:9px 9px var(--sky);background:var(--ink)}
+.play h2,.play small,.rules h3,footer a:hover{color:var(--sign)}
+dl{margin:32px 0}
+dt{float:left;color:var(--sign)}
+dd{margin-left:6em;border-bottom:1px solid;padding-bottom:12px;margin-bottom:14px}
+.steps{background:var(--sign);color:var(--ink);transform:skewY(-2deg)}
+ol,.palette{display:grid;grid-template-columns:repeat(3,1fr);list-style:none;padding:0;margin:36px 0 0;gap:4%}
+li{border-top:4px solid;padding-top:18px}
+li svg{width:135px;display:block;margin-bottom:16px;fill:var(--ink)}
+h3{font-size:25px;font-style:italic;line-height:1.3;margin-bottom:10px}
+.rules{padding:100px 0}
+article{border-top:2px solid;padding:20px 0}
+.system{background:var(--tube);color:var(--ink)}
+.palette{grid-template-columns:repeat(4,1fr);gap:0;border:3px solid;margin-bottom:36px}
+.palette div{padding:40px 10px 14px;background:var(--color);text-align:center;font:bold clamp(15px,2vw,26px) monospace}
+.display{font-size:clamp(44px,6vw,90px);transform:skew(-10deg);margin-bottom:20px}
+.system .btn{margin:20px 20px 10px 4px;font-size:17px}
+.system .btn:hover{background:var(--sky)}
+.alt{background:transparent;box-shadow:none}
+footer{padding:30px 0;font-size:15px}
+footer strong{margin-right:auto}
+@media(max-width:760px){
+nav{font-size:13px;gap:12px}
+.brand{font-size:16px}
+.hero{padding:56px 0 0}
+h1{font-size:19vw}
+h1 span{text-shadow:3px 3px var(--tube)}
+.hero p{margin:20px 0 12px}
+.btn{font-size:18px;padding:10px 20px}
+.art{position:relative;display:block;transform:none;width:95%;margin:-3% -8% 0 auto;right:0}
+.city{height:13%}
+.play,.split,ol{grid-template-columns:1fr;gap:32px}
+section,.rules{padding:52px 0}
+.steps{transform:none}
+li svg{width:100px;float:right;margin:0 0 0 8px}
+.palette{grid-template-columns:1fr 1fr}
+.rules h2{margin-bottom:10px}
+body{font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+@keyframes enter{from{opacity:0;translate:0 14px}}
+.enter{animation:enter .45s ease-out}
+}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body>
+<header id="top">
+<div class="wrap">
+<nav aria-label="页内导航"><span class="brand" lang="en">ARCADE / 04</span><a href="#play">试玩</a><a href="#guide">玩法</a><a href="#kit">设计系统</a></nav>
+<div class="hero">
+<h1><span lang="en">MAGNET</span><span lang="en">MOUSE</span><b>磁力鼠</b></h1>
+<p>吸车拼墙，凑满一排就爆发。</p>
+<a class="btn" href="../">开始游戏 <span aria-hidden="true">▶▶</span></a>
+<svg class="art" viewBox="0 0 600 520" role="img" aria-label="戴青色护目镜的磁力鼠踩着悬浮滑板，举起马蹄磁铁冲过楼顶" fill="var(--ink)" stroke="var(--ink)" stroke-width="9" stroke-linejoin="round">
+<g transform="rotate(-13 300 260)">
+<path fill="var(--sign)" stroke="none" d="M0 148H360L55 169ZM58 191H390L10 211ZM-25 370H452L80 394ZM-65 417H376L32 438ZM414 96L522 1 480 77 590 42 488 144Z"/>
+<path d="M241 344C120 391 68 290 135 265S174 353 46 303" fill="none" stroke-width="15" stroke-linecap="round"/>
+<path d="M166 385Q130 337 261 249L354 267 325 363 401 386 400 408H279L268 347 222 383 249 410H128Q110 380 166 385Z"/>
+<path d="M196 249L74 225 107 256 52 272 206 291" fill="var(--tube)"/>
+<circle cx="342" cy="137" r="68"/>
+<circle cx="342" cy="137" r="46" fill="var(--sky)"/>
+<path d="M190 221Q199 114 312 124Q383 129 404 208L458 229Q410 308 280 291Q185 284 190 221Z"/>
+<circle cx="199" cy="137" r="91"/>
+<circle cx="199" cy="137" r="65" fill="var(--sky)"/>
+<path d="M154 156Q131 90 212 99Q164 108 154 156Z" stroke="none"/>
+<path d="M219 177L396 166 409 213 377 211 359 198 336 228 256 226Z" fill="var(--tube)"/>
+<path d="M288 178L262 222M311 174L283 224" stroke-width="12"/>
+<path d="M339 254Q361 261 380 241" fill="none" stroke="var(--sign)"/>
+<ellipse cx="449" cy="224" rx="18" ry="15"/>
+<path d="M177 304Q224 335 299 317L310 349Q218 374 162 331" stroke="var(--tube)" stroke-width="6"/>
+<g transform="rotate(-21 433 330)">
+<path fill="var(--sky)" d="M561 256H438A88 88 0 0 0 438 432H561V371H438A27 27 0 0 1 438 317H561Z"/>
+<path fill="var(--tube)" d="M508 256H561V317H508ZM508 371H561V432H508Z"/>
+</g>
+<path d="M294 302Q310 280 345 295L375 327 363 361 315 366 282 343Z" fill="var(--sign)"/>
+<path d="M321 302L346 325M305 318L330 341"/>
+<path fill="var(--tube)" d="M63 409H423L505 387 448 445 130 452Z"/>
+<path d="M112 474H412M172 492H336" stroke="var(--sign)" stroke-width="8"/>
+</g></svg>
+</div></div>
+<svg class="city" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 0H35V43H52V112H94V72H132V95H159V125H198V107H268V140H320V132H471V102H497V72H502V102H508V122H548V64H587V89H622V45H662V106H715V91H752V129H891V111H943V65H993V94H1060V45H1080V21H1100V45H1118V82H1155V9H1200V160H0Z"/>
+<path stroke="var(--tube)" stroke-width="6" stroke-dasharray="8 7" d="M5 59H45M5 74H45M554 79H583M554 94H583M952 80H987M1161 26H1200M1161 42H1200"/>
+</svg></header>
+<main>
+<section class="wrap play" id="play" aria-labelledby="game">
+<div><small lang="en">01 / PLAY NOW</small><h2 id="game">上路试一把</h2>
+<dl><dt>开局</dt><dd>点画面里的「开始游戏」</dd><dt>触屏</dt><dd>单指按住画面，左右拖动</dd><dt>电脑</dt><dd>按 ← → 换道，也能用鼠标横拖</dd><dt>暂停</dt><dd>点暂停键，或按 P / Esc</dd></dl>
+<p>第一排先别动！保持居中，前四辆车会自己送上门。</p></div>
+<figure><iframe loading="lazy" title="磁力鼠竖屏游戏" src="../"></iframe><figcaption>画面没出来？ <a href="../">直接打开游戏 ↗</a></figcaption></figure>
+</section>
+<section id="guide" class="steps"><div class="wrap">
+<small lang="en">02 / HOW TO PLAY</small><h2>三步引爆</h2>
+<ol>
+<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 35L25 13V28H42V42H25V57ZM140 35L115 13V28H98V42H115V57Z"/><rect x="51" y="4" width="38" height="62" rx="10"/><path fill="var(--tube)" d="M56 17H84V29H56Z"/></svg><h3>01　换道对准</h3>六条车道，滑板占四条。看准墙上的空位，把缺口移到来车正前方。</li>
+<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 39H31V70H0ZM36 39H67V70H36ZM108 39H139V70H108Z"/><path fill="var(--sky)" d="M72 0H103V28H72ZM82 32H93V46H103L87 63 72 46H82Z"/></svg><h3>02　撞上就吸</h3>让整辆车落在青色边界内。磁铁会把它吸在车墙前面，牢牢卡住。</li>
+<li><svg viewBox="0 0 140 70" aria-hidden="true"><path d="M0 20H31V51H0ZM36 20H67V51H36ZM72 20H103V51H72ZM108 20H139V51H108Z"/><path fill="var(--sky)" d="M72 0H99L72 28H95L45 70 61 40H42Z"/></svg><h3>03　满排爆发</h3>横向凑齐四格，整排消除加 100 分。冲击波开路，滑板顺势冲刺。</li>
+</ol></div></section>
+<section class="wrap split rules"><div><small lang="en">03 / FIELD MANUAL</small><h2>街头生存手册</h2></div>
+<div><article><h3>擦边也有分</h3>宽车只要有一部分越界，就会弹飞，赚 20 分。完全错开？那就擦肩而过。</article>
+<article><h3>油罐车，接稳了</h3>把油罐车整个接进来，一炸就能削掉车墙最前方最多两排。墙快顶满时尤其管用。</article>
+<article><h3>1800 米后留个大空位</h3>三格宽的大家伙随时可能登场。想收下它，先看好左右两边。</article>
+<article><h3>第六排是红线</h3>哪怕只有一列顶到第六排，这一撞又没能消行，整局就结束了。</article></div></section>
+<section id="kit" class="system"><div class="wrap"><small lang="en">04 / DESIGN SYSTEM</small><h2>海报设计系统</h2>
+<div class="palette"><div style="--color:var(--sky)">天空 #FF206E</div><div style="--color:var(--ink);color:var(--tube)">楼影 #222222</div><div style="--color:var(--sign)">路标 #FBFF12</div><div style="--color:var(--tube)">霓虹 #41EAD4</div></div>
+<div class="split"><div><p class="display" lang="en">MAGNET</p><h3>小标题 / 25px 粗斜体</h3><p>正文 / 系统字体 16–17px</p>
+<a class="btn" href="../">开始游戏 ▶</a><a class="btn alt" href="#play">页内试玩 ↓</a></div>
+<div><h3>换一款游戏</h3><p>先换网页标题和首屏大字，英文用系统粗体斜切 12°。在 :root 改四个色值，同步更新上方色号。把所有 ../ 换成新游戏地址，按钮和试玩窗口就能一起切换。</p><p>最后按玩法改说明，替换 .art 里的矢量主角。横屏游戏可把 iframe 的比例改成 16/9 并放宽宽度。</p></div></div></div></section>
+</main>
+<footer class="wrap"><strong>李淇凡</strong><a href="https://purpleblu.github.io/roaming-cinema/">个人网站 ↗</a><a href="https://purpleblu.github.io/roaming-cinema/portfolio/">作品集 ↗</a><a href="#top">回顶部 ↑</a></footer>
+<script>
+if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('enter');
+      observer.unobserve(entry.target);
+    }
+  });
+  document.querySelectorAll('section > div, article').forEach(el => observer.observe(el));
+}
+</script>
+</body>
+</html>
