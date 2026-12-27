@@ -265,10 +265,11 @@ async function playMusic(){
   if(!useMedia){
     try{
       musicContext??=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
-      await musicContext.resume();
+      if(musicContext.state!=='running')await musicContext.resume();
       if(musicLoading||muted||!musicOn)return;
       musicLoading=true;
       const buffer=await musicBuffer;
+      if(muted||!musicOn){musicLoading=false;return}
       if(!buffer)throw Error("BGM decode failed");
       const source=musicContext.createBufferSource(),level=musicContext.createGain();
       source.buffer=buffer;source.loop=true;
@@ -294,7 +295,7 @@ function syncMusic(){
     bgm.pause();
     musicContext?.suspend().catch(()=>{});
   }
-  else if(mode!=='title')playMusic();
+  else playMusic();
 };
 function setRate(value){
   rate=value;
@@ -1494,6 +1495,15 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
+// 自动播放被拦截时 resume() 可能一直挂起，需在用户手势内再次调用。
+function retryMusic(event){
+  if(event.target.closest?.('#sound,#music'))return;
+  if(useMedia?bgm.paused:musicContext?.state!=='running')playMusic();
+}
+for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
+  document.addEventListener(type,retryMusic,{capture:true,passive:true});
+}
+syncMusic();
 document.addEventListener('visibilitychange',()=>{last=null;drag=null;if(document.hidden)pause(true)});
 requestAnimationFrame(frame);
 </script>
