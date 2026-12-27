@@ -1,5 +1,11 @@
 const assert=require('node:assert/strict');
-const source=require('node:fs').readFileSync(__dirname+'/index.html','utf8').split('<script>')[1].split('</script>')[0];
+const fs=require('node:fs');
+const html=fs.readFileSync(__dirname+'/index.html','utf8');
+const source=html.split('<script>')[1].split('</script>')[0];
+assert.match(html, /id="bgm" src="harvest\.mp3"/);
+for(const [,file] of html.matchAll(/<(?:img|audio) [^>]*src="([^"]+)"/g)){
+  assert.ok(fs.statSync(__dirname+'/'+file).size>0,file);
+}
 const noop=()=>{}, nodes={}, calls=[], storage=new Map();
 function element(){
   return {value:'',children:[],append(...items){this.children.push(...items)},
@@ -17,6 +23,26 @@ const environment={assert,calls,storage,noop,AbortController,setTimeout,clearTim
 require('node:vm').runInNewContext(source.replace('\nresize();','\n')+`
 (async()=>{
   effect=burst=playMusic=makeCard=noop;
+  W=416;X=208;unit=60;
+  for(const height of [840,960]){
+    H=height;base=H*.685;horizon=H*.215;
+    for(let z=0;z<=CFG.crest;z+=.25){
+      assert.ok(py(z)>py(z+.25));
+      const groundY=470+(py(z)-horizon)*780/(base-horizon);
+      for(let edge=0;edge<=CFG.lanes;edge++){
+        const groundX=576+(edge-3)*162*(groundY-470)/780;
+        assert.ok(Math.abs(px(edge,z)-(X+(groundX-576)*unit/162))<1e-6);
+      }
+    }
+  }
+  reset();mode='run';
+  for(let i=0;i<750&&lines===0;i++){
+    if(absorbed===3&&lane===1)move(1);
+    tick(1/120);
+  }
+  assert.equal(lines,1);assert.equal(score,100);
+  reset();mode='run';attach(car(0,0,2,1,0),-1,0);
+  assert.equal(score,20);assert.equal(flying.length,1);assert.equal(wall.length,0);
   for(const [height,z,width,miss] of [[4,2,1,true],[4,3.99,2,true],[4,4.01,1,false],[4,4,2,false],[0,.02,1,false]]){
     reset();mode='run';nextCar=100;
     if(height)wall=[car(0,0,1,height,0)];
