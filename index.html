@@ -163,12 +163,12 @@ const sounds={
   wave:[270,1180,.23,'triangle',.16,.33,1620],
   fling:[920,240,.12,'sine',.12,.24,1380]
 };
-// 每组第 0 版沿用实时合成，另外两版按实测电平和尾音长度调节。
+// 按录音电平和尾音长度分别设置增益。
 const variants={
-  snap:[null,['01-magnet-snap',.86],['MM-Magnet-Lock',1.16]],
-  bounce:[null,['02-bounce-fling',.58],['MM-Car-Launch',.45]],
-  wave:[null,['03-clear',.58],['MM-Clear-Wave',.82]],
-  blast:[null,['04-explosion',1.12],['MM-Tanker-Blast',.85]]
+  snap:[['r1-snap',.86],['r2-snap',.76],['MM-Magnet-Lock',1.3]],
+  bounce:[['r1-bounce',.55],['r2-bounce',.57],['MM-Car-Launch',.68]],
+  wave:[['r1-clear',.76],['r2-clear',.72],['MM-Clear-Wave',1]],
+  blast:[['r1-blast',1.16],['r2-blast',1.08],['MM-Tanker-Blast',1]]
 };
 const previousVariant={};
 async function preloadAudio(file){
@@ -181,7 +181,7 @@ if(location.protocol!=='file:'){
   try{
     decoder=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000);
     for(const group of Object.values(variants)){
-      for(const sample of group.slice(1)){
+      for(const sample of group){
         preloadAudio(sample[0]+'.mp3').then(buffer=>sample.buffer=buffer)
           .catch(err=>console.warn('音效加载失败',err));
       }
@@ -193,10 +193,11 @@ function playVariant(name){
   const key=name==='fling'?'bounce':name;
   const group=variants[key];
   if(!group)return false;
-  const choices=group.filter(sample=>(!sample||sample.buffer)&&sample!==previousVariant[key]);
-  const sample=choices[Math.floor(Math.random()*choices.length)]||null;
+  const choices=group.filter(sample=>sample.buffer&&sample!==previousVariant[key]);
+  // 尚未解码完成时使用合成兜底，保留上次播放记录。
+  if(!choices.length)return false;
+  const sample=choices[Math.floor(Math.random()*choices.length)];
   previousVariant[key]=sample;
-  if(!sample)return false;
   const source=audio.createBufferSource(),level=audio.createGain();
   source.buffer=sample.buffer;
   level.gain.value=sample[1];
@@ -250,8 +251,8 @@ $('sound').onclick=()=>{
 };
 let rate=1,musicOn=true;
 const bgm=$('bgm');
-bgm.volume=.21;
-// 独立时钟让全部静音不影响音乐。直接打开本地文件时保留媒体元素播放。
+bgm.volume=.35;
+// 总静音同时暂停音乐。直接打开本地文件时保留媒体元素播放。
 let musicContext,musicLoading=false,useMedia=location.protocol==='file:';
 async function playMusic(){
   if(muted||!musicOn)return;

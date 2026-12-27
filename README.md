@@ -29,7 +29,7 @@ Dash 是 Muse 助手，凌晨 2 点与 Codex 接手。先同步 main，在手机
 根目录的游戏文件如下。
 
 - [index.html](index.html) 包含页面，样式，输入，游戏逻辑，Canvas 2D 图形和特效。浏览器直接打开即可运行，无需构建步骤。
-- [Magnet-Mouse-V3-Redline.mp3](Magnet-Mouse-V3-Redline.mp3) 是 38.4 秒、150 BPM 的循环音乐。部署时同时保留 01–04 和 MM- 开头的八个 MP3。通过 HTTP(S) 访问时预解码，吸附、弹飞、消除、爆炸各自随机轮换代码合成、Dash、Sakura 三版，避免连续重复。直接打开本地 HTML 时使用合成音效和媒体元素循环。
+- [Magnet-Mouse-V3-Redline.mp3](Magnet-Mouse-V3-Redline.mp3) 是 38.4 秒、150 BPM 的循环音乐。播放音量为 0.35。部署时保留 r1-、r2- 和 MM- 开头的十二个 MP3。通过 HTTP(S) 访问时预加载并解码音乐和音效。吸附、弹飞、消除、爆炸各自随机播放第一轮、第二轮脆版、Sakura 三版中的一版，同一事件不连续重复。直接打开本地 HTML 或没有可用候选时使用合成音效。总静音同时关闭音乐和音效。
 - [README.md](README.md) 记录规则，调参位置，回归步骤和待办。GitHub Pages 的部署源为 main 分支的 / (root)。提交后查看 Actions 中的 Pages 构建与部署状态。
 
 ### 核心参数
