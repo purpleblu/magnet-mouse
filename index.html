@@ -48,9 +48,9 @@ h1{font-size:30em;margin:0;letter-spacing:.08em;color:#FBFF12;text-shadow:0 .1em
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
   lanes:6, cols:4, rows:6, speed:3.3, acceleration:0.046, topSpeed:8.9,
-  startGap:5.8, gap:3.8, rampMeters:1000, wideMeters:700, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  startGap:5.8, gap:3.8, rampMeters:1000, wideMeters:700, tripleMeters:1800, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
-  points:100, shapes:[[1,1,52],[1,2,20],[2,1,18],[2,2,10]]
+  points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,20],[2,1,18],[2,2,10],[3,1,5],[3,2,3]]
 };
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
 const ctx=canvas.getContext('2d',{alpha:false});
@@ -69,11 +69,11 @@ function resize(){
 }
 addEventListener('resize',resize);resize();
 
-let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,speed,nextCar,serial;
+let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,speed,nextCar,serial,pendingTriple,lastTriple;
 let stop,shake,kick,impact,clearFX,boost,wave,flying,bits,popup,drag;
 function reset(){
   lane=1; wall=[]; cars=[]; age=dist=score=lines=combo=best=serial=0;
-  speed=CFG.speed; nextCar=0; stop=shake=kick=boost=0;
+  speed=CFG.speed; nextCar=0; pendingTriple=null; lastTriple=false; stop=shake=kick=boost=0;
   clearFX=wave=impact=popup=drag=null; flying=[];bits=[];
 }
 reset();
@@ -128,15 +128,26 @@ function spawn(){
     nextCar=CFG.startGap;
     return;
   }
-  const shapes=dist<CFG.wideMeters?CFG.shapes.filter(([w])=>w===1):CFG.shapes;
-  const total=shapes.reduce((s,v)=>s+v[2],0);
-  let p=rand(total);
-  const [w,h]=shapes.find(s=>(p-=s[2])<0);
+  let shape=pendingTriple;
+  if(!shape){
+    const maxWidth=dist<CFG.wideMeters?1:dist<CFG.tripleMeters?2:3;
+    const shapes=CFG.shapes.filter(([w])=>w<=maxWidth);
+    let p=rand(shapes.reduce((s,v)=>s+v[2],0));
+    shape=shapes.find(s=>(p-=s[2])<0);
+    // 先留出前方间隔。连续三格车共用上一辆已留的间隔。
+    if(shape[0]===3&&!lastTriple){
+      pendingTriple=shape;nextCar=CFG.tripleGap;
+      return;
+    }
+  }
+  pendingTriple=null;
+  const [w,h]=shape;
+  lastTriple=w===3;
   const x=rand(CFG.lanes-w+1);
   cars.push(car(x,13,w,h,(++serial+rand(5))%6));
   const progress=Math.min(1,dist/CFG.rampMeters);
   const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress;
-  nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5;
+  nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5+(lastTriple?CFG.tripleGap:0);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
 function front(x,w){
@@ -145,12 +156,18 @@ function front(x,w){
   return z;
 }
 function fullRows(){
-  const counts=Array(CFG.rows).fill(0);
+  const counts=Array(front(0,CFG.cols)).fill(0);
   for(const b of wall)for(let i=b.z;i<b.z+b.h;i++)counts[i]+=b.w;
   return counts.flatMap((v,i)=>v===CFG.cols?[i]:[]);
 }
 function attach(a,x,z){
-  if(x<0||x+a.w>CFG.cols||z+a.h>CFG.rows){end('来车没有足够的拼接空间');return}
+  if(x<0||x+a.w>CFG.cols){
+    const dir=x<0?-1:1;
+    flying.push({...a,z,t:0,dir,edge:lane+(dir<0?0:CFG.cols)});
+    shake=Math.max(shake,.1);
+    score+=CFG.bouncePoints;
+    return;
+  }
   const b={...a,x,z};wall.push(b);impact={b,t:0};
   stop=CFG.hitStop;shake=.14;kick=.18;
   burst(px(lane+x+b.w/2,z),py(z),11,neon);
@@ -185,7 +202,7 @@ function tick(dt){
   if(impact&&(impact.t+=dt)>.275)impact=null;
   if(popup&&(popup.t+=dt)>.86)popup=null;
   for(const f of flying)f.t+=dt;
-  flying=flying.filter(f=>f.t<.85);
+  flying=flying.filter(f=>f.t<(f.edge==null ? .85 : .5));
   for(const b of bits){b.t+=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=400*dt}
   bits=bits.filter(b=>b.t<b.life);
   if(stop>0){stop-=dt;return}
@@ -360,7 +377,7 @@ function vehicle(a,l=a.x,z=a.z){
     bevel(7,7,w-14,hh-16,2,c);box(8,7,w-16,2,light);
     box(4,7,1,h-16,light);box(w-5,9,1,h-18,shade);
     if(a.h===2){for(let i=0;i<3;i++)box(9,14+i*4,w-18,2,shade)}
-    if(a.w===2)for(let i of [-5,1])box(w/2+i,8,4,hh-16,light);
+    if(a.w>=2)for(let i of [-5,1])box(w/2+i,8,4,hh-16,light);
     box(7,hh-1,w-14,2,light);
     for(let x of [5,w-10]){box(x,h-6,5,4,ink);box(x,h-5,5,2,mark)}
     box(w/2-3,h-5,6,2,ink);box(w/2-2,h-2,4,1,'#41EAD4');
@@ -573,6 +590,26 @@ function fx(){
   }
   for(const f of flying){
     const x=px(f.x+f.w/2,f.z),y=py(f.z+f.h/2);
+    if(f.edge!=null){
+      const p=f.t*2,ex=px(f.edge,f.z),ey=py(f.z);
+      const cx=x+f.dir*260*p,cy=y-260*p+90*p*p;
+      g.save();
+      g.globalAlpha=Math.max(0,1-2*p);
+      for(let i=-1;i<=1;i++){
+        g.beginPath();g.moveTo(ex-f.dir*35,ey+18+i*6);
+        g.quadraticCurveTo(ex+f.dir*65,ey+i*42,cx,cy);
+        g.strokeStyle=i?neon:white;g.lineWidth=2;g.stroke();
+      }
+      g.globalAlpha=1-p;
+      g.translate(cx,cy);g.rotate(f.dir*p*5);g.scale(1-p,1-p);
+      g.translate(-x,-y);vehicle(f);g.restore();
+      g.save();g.globalAlpha=Math.min(1,4*(1-p));
+      g.font='900 19px "Microsoft YaHei",sans-serif';g.textAlign='center';
+      g.strokeStyle=ink;g.lineWidth=4;g.fillStyle=neon;
+      const label='弹飞！+'+CFG.bouncePoints,lx=clamp(ex-f.dir*30,55,W-55),ly=ey-20-65*p;
+      g.strokeText(label,lx,ly);g.fillText(label,lx,ly);g.restore();
+      continue;
+    }
     g.save();g.translate(x+f.dir*f.t*430,y-650*f.t+490*f.t*f.t);
     g.rotate(f.dir*f.t*10);g.scale(1+f.t,1+f.t);g.translate(-x,-y);
     g.globalAlpha=1-f.t/.85;vehicle(f);g.restore();
