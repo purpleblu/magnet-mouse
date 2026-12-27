@@ -45,13 +45,17 @@ body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-a
 #go{font-size:27em}
 .ctrl{position:absolute;right:9em;top:11em;font:inherit;width:42em;height:44em;background:#101010;color:#FBFF12;border:2em solid #41EAD4;pointer-events:auto;cursor:pointer;padding:0;transform:skew(-6deg)}
 .ctrl span{font-size:17em}
-#pause{right:56em}
+button{min-width:44px;min-height:44px}
+#pause{right:calc(9em + max(44px,42em) + max(6px,5em))}
+#hud{width:min(296em,calc(100% - 20em - 96px))}
+#hud div,#hud div:nth-child(2){min-width:0;flex:1}
+#hud div:nth-child(2){flex:1.3}
 #ui.paused{background:#0009}
 .paused #go{top:46%}
 </style>
 </head>
 <body>
-<div id="stage"><canvas aria-label="磁力鼠，左右换道吸附来车，横向拼满四格消除。"></canvas>
+<div id="stage"><canvas role="img" aria-label="磁力鼠，横拖或按左右方向键换道吸附来车，横向拼满四格消除。"></canvas>
 <main id="ui">
 <section id="hud" hidden><div><small>距离</small><b id="meters"></b></div><div><small>得分</small><b id="points"></b></div><div><small>消除</small><b id="lines"></b></div></section>
 <section id="result" hidden>
@@ -61,19 +65,19 @@ body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-a
 </section>
 <span id="record"></span>
 <button class="ctrl" id="pause" hidden aria-label="暂停"><span>Ⅱ</span></button>
-<button class="ctrl" id="sound" aria-label="静音"><span id="soundLabel">声</span></button>
-<button id="go">开始游戏</button>
+<button class="ctrl" id="sound" aria-label="静音" aria-pressed="false"><span id="soundLabel">声</span></button>
+<button id="go" aria-label="开始游戏">开始游戏</button>
 <span id="tip"></span>
 </main></div>
 <script>
 'use strict';
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
-  lanes:6, cols:4, rows:6, speed:3.3, acceleration:0.046, topSpeed:8.9,
-  startGap:5.8, gap:3.8, rampMeters:1000, wideMeters:700, tripleMeters:1800, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  lanes:6, cols:4, rows:6, speed:3.3, acceleration:0.039, topSpeed:7.2,
+  startGap:5.8, gap:4.3, rampMeters:1800, wideMeters:700, tripleMeters:2100, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
-  tankMeters:1200, tankMin:25, tankMax:40, tankPoints:50, tankGap:4, crashTime:1.2,
-  points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,20],[2,1,18],[2,2,10],[3,1,5],[3,2,3]]
+  tankMeters:1000, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
+  points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,16],[2,1,26],[2,2,6],[3,1,5],[3,2,2]]
 };
 const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
 const ctx=canvas.getContext('2d',{alpha:false});
@@ -97,7 +101,7 @@ function resize(){
   unit=60;dragStep=Math.max(20,CFG.dragCells*unit*scale);
   $('stage').style.cssText='width:'+W*scale+'px;height:'+H*scale+'px;--u:'+scale+'px';
   $('tip').textContent='左右换道吸附来车，拼满四格消除冲刺！';
-  scene=null;drag=null;last=null;
+  scene=boostShade=null;drag=null;last=null;
   draw();
 }
 addEventListener('resize',resize);
@@ -124,14 +128,14 @@ function effect(from,to,duration,type='triangle',noiseLevel=0){
 }
 $('sound').onclick=()=>{
   muted=!muted;$('soundLabel').textContent=muted?'静':'声';
-  $('sound').setAttribute('aria-label',muted?'开启声音':'静音');
+  $('sound').setAttribute('aria-pressed',String(muted));
   if(muted)audio?.suspend().catch(()=>{});else unlock();
 };
 function pause(value){
   if(mode!=='run'&&mode!=='crash')return;
   paused=value;last=null;drag=null;
   $('ui').className=value?'paused':'';
-  $('go').hidden=!value;$('go').textContent='继续游戏';
+  $('go').hidden=!value;$('go').textContent='继续游戏';$('go').setAttribute('aria-label','继续游戏');
   $('pause').hidden=value||mode==='crash';
 }
 $('pause').onclick=()=>pause(true);
@@ -171,7 +175,7 @@ function end(reason){
   $('reason').textContent=reason;$('finalDist').textContent=Math.floor(dist)+' 米';
   $('finalRows').textContent=lines+' 排';$('finalCombo').textContent=best+' 次';$('finalScore').textContent=score;
   $('hud').hidden=true;$('result').hidden=$('go').hidden=false;
-  $('go').textContent='再来一局';$('ui').className='end';
+  $('go').textContent='再来一局';$('go').setAttribute('aria-label','再来一局');$('ui').className='end';
 }
 $('go').onclick=()=>paused?pause(false):start();
 function move(step){
@@ -191,17 +195,25 @@ canvas.onpointerdown=e=>{
   if(paused||mode!=='run'||drag||e.button!==0)return;
   canvas.setPointerCapture(e.pointerId); drag={id:e.pointerId,x:e.clientX};
 };
-canvas.onpointermove=e=>{
+function dragTo(e){
   if(!drag||drag.id!==e.pointerId)return;
   const step=dragStep;
   if((lane===0&&e.clientX<drag.x)||(lane===2&&e.clientX>drag.x))drag.x=e.clientX;
   while(abs(e.clientX-drag.x)>=step){
     const dir=Math.sign(e.clientX-drag.x),prev=lane;
     move(dir);drag.x+=dir*step;
-    if(prev===lane){drag.x=e.clientX;break}
+    if(prev===lane||lane===0&&e.clientX<drag.x||lane===2&&e.clientX>drag.x){drag.x=e.clientX;break}
   }
+}
+canvas.onpointermove=e=>{
+  for(const sample of e.getCoalescedEvents?.()||[])dragTo(sample);
+  dragTo(e);
 };
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+canvas.onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return;
+  dragTo(e);drag=null;
+};
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
 function spawn(){
   if(serial<2){
     cars.push(car(3+serial,13,1,1,2+serial));
@@ -423,9 +435,15 @@ function road(){
   const a=-7.6,b=mode==='title'?8:13;
   strip(-.3,6.3,a,b,asphalt);
   for(const l of [0,6])strip(l-.04,l+.04,a,b,mark);
+  g.beginPath();g.fillStyle=mark;
   for(let z=b-(scroll%1.66);z>a;z-=1.66){
-    for(let i=1;i<6;i++)strip(i-.027,i+.027,z,Math.min(z+.81,b),mark);
+    const far=Math.min(z+.81,b),y=round(py(z)),top=round(py(far));
+    for(let i=1;i<6;i++){
+      g.moveTo(round(px(i-.027,z)),y);g.lineTo(round(px(i+.027,z)),y);
+      g.lineTo(round(px(i+.027,far)),top);g.lineTo(round(px(i-.027,far)),top);g.closePath();
+    }
   }
+  g.fill();
   // 双箭头随路面透视滚动
   for(let z=b-1-scroll%5;z>a;z-=5){
     for(const l of [.5,5.5])for(const dz of [0,.47]){
@@ -468,7 +486,8 @@ function road(){
       }
       for(let r=1;r*k*.38<h;r++){
         for(let j=0;j<4;j++){
-          if(abs(x+w*(.1+j*.22)-edge)>k*.81&&noise(seed*19+r*7+j)>.54)box(x+w*(.1+j*.22),y-h+r*k*.38,w*.12,k*.1,light+"93");
+          const wx=x+w*(.1+j*.22);
+          if(wx>-w*.12-1&&wx<W+1&&abs(wx-edge)>k*.81&&noise(seed*19+r*7+j)>.54)box(wx,y-h+r*k*.38,w*.12,k*.1,light+"93");
         }
       }
       box(edge-side*k*.23,y-k*.35,side*k*.09,k*.38,neon);
@@ -480,8 +499,12 @@ function road(){
   }
   if(boost>0){
     const strength=Math.min(1,boost*5,(CFG.boost-boost)*10);
-    const shade=g.createRadialGradient(X,H*.56,140-strength*64,X,H*.56,470-strength*160);
-    shade.addColorStop(0,'#0000');shade.addColorStop(1,'#000c');
+    let shade=strength===1&&boostShade;
+    if(!shade){
+      shade=g.createRadialGradient(X,H*.56,140-strength*64,X,H*.56,470-strength*160);
+      shade.addColorStop(0,'#0000');shade.addColorStop(1,'#000c');
+      if(strength===1)boostShade=shade;
+    }
     box(0,0,W,H,shade);
     for(let i=0;i<36;i++){
       const z=14-((clock*27+i*2.773)%19);
@@ -605,14 +628,21 @@ function pose(name,x,y,angle=0,dx=0,dy=0,sx=1,sy=1){
   g.save();g.translate(x+dx,y+dy);g.rotate(angle);g.scale(sx,sy);
   g.drawImage(mice[name],-x-12,-y-3,120,66);g.restore();
 }
+let boardGlow,boostShade;
+const jets=new Map(),magnetGlows=[];
 function hero(){
   const x=px(lane+2,0),w=unit*4,s=w/108;
   const y=round(base+8+s*59+sin(clock*5)*2+kick*23);
   const jet=boost>0?1.95:1;
   if(!crash){
-    const glow=g.createLinearGradient(0,y,0,y+85*jet);
-    glow.addColorStop(0,'#41EAD494');glow.addColorStop(1,'#41EAD400');
-    poly([x-w*.48,y,x+w*.48,y,x+w*.65,y+85*jet,x-w*.65,y+85*jet],glow);
+    if(!jets.has(jet)){
+      const glow=g.createLinearGradient(0,0,0,85*jet);
+      glow.addColorStop(0,'#41EAD494');glow.addColorStop(1,'#41EAD400');
+      jets.set(jet,glow);
+    }
+    g.save();g.translate(x,y);
+    poly([-w*.48,0,w*.48,0,w*.65,85*jet,-w*.65,85*jet],jets.get(jet));
+    g.restore();
   }
   oval(x,y+24,w*.48,13,'#00000099');
   g.save();g.translate(x,y+crash*76);g.rotate(crash*PI*.91);
@@ -622,9 +652,11 @@ function hero(){
     poly([xx-17,y+6,xx+17,y+6,xx+6,y+h,xx,y+h*1.3,xx-6,y+h],neon);
     poly([xx-10,y+8,xx+10,y+8,xx,y+h],'#afffff');
   }
-  g.save();g.shadowColor=neon;g.shadowBlur=13;
-  bevel(x-w/2,y-12,w,27,7,neon);
-  g.restore();
+  boardGlow??=surface(w+64,92,()=>{
+    g.shadowColor=neon;g.shadowBlur=13;
+    bevel(32,34,w,27,7,neon);
+  });
+  stamp(boardGlow,x-w/2-32,y-46,w+64,92);
   bevel(x-w/2+3,y-10,w-6,22,5,ink);
   for(let i=0;i<4;i++){
     const left=x-w/2+i*unit;
@@ -666,12 +698,16 @@ function hero(){
 }
 function magnetLight(){
   const x=43,my=0,s=1;
-  const glowing=boost>0||clearFX;
+  const glowing=boost>0||!!clearFX;
   {
     const cx=x+42*s,cy=my+23*s;
-    const grad=g.createRadialGradient(cx,cy,0,cx,cy,53*s);
-    grad.addColorStop(0,glowing?'#41EAD4cc':'#41EAD491');grad.addColorStop(.5,'#41EAD444');grad.addColorStop(1,'#41EAD400');
-    box(cx-54*s,cy-54*s,108*s,108*s,grad);
+    const key=Number(glowing);
+    if(!magnetGlows[key]){
+      const grad=g.createRadialGradient(cx,cy,0,cx,cy,53*s);
+      grad.addColorStop(0,glowing?'#41EAD4cc':'#41EAD491');grad.addColorStop(.5,'#41EAD444');grad.addColorStop(1,'#41EAD400');
+      magnetGlows[key]=grad;
+    }
+    box(cx-54*s,cy-54*s,108*s,108*s,magnetGlows[key]);
   }
   g.drawImage(mice.magnet,-12,-3,120,66);
   g.drawImage(mice.hands,-12,-3,120,66);
