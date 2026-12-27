@@ -52,6 +52,11 @@ button{min-width:44px;min-height:44px}
 #hud div:nth-child(2){flex:1.3}
 #ui.paused{background:#0009}
 .paused #go{top:46%}
+#shareBox{position:absolute;bottom:18%;width:306em;text-align:center;pointer-events:auto}
+#share{font:bold 20em sans-serif;padding:.5em 1.6em;background:#41EAD4;color:#111;border:0;transform:skew(-7deg);cursor:pointer}
+#notice{display:block;font-size:16em;background:#111;color:#FBFF12}
+#manual{display:block;width:100%;font:14em/1.25 sans-serif;resize:none;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;touch-action:auto}
+.end #result{top:12%}
 </style>
 </head>
 <body>
@@ -59,9 +64,14 @@ button{min-width:44px;min-height:44px}
 <main id="ui">
 <section id="hud" hidden><div><small>距离</small><b id="meters"></b></div><div><small>得分</small><b id="points"></b></div><div><small>消除</small><b id="lines"></b></div></section>
 <section id="result" hidden>
-<h1>本局结束</h1><p id="reason"></p>
+<h1 id="headline">本局结束</h1><p id="reason"></p>
 <div>行驶距离<b id="finalDist"></b></div><div>消除排数<b id="finalRows"></b></div><div>最高连消<b id="finalCombo"></b></div><div>得分<b id="finalScore"></b></div>
 <div>本地最高分<b id="high"></b></div>
+</section>
+<section id="shareBox" hidden>
+<button id="share">分享战绩 ↗</button>
+<span id="notice" role="status"></span>
+<textarea id="manual" rows="4" readonly hidden aria-label="手动复制战绩"></textarea>
 </section>
 <span id="record"></span>
 <button class="ctrl" id="pause" hidden aria-label="暂停"><span>Ⅱ</span></button>
@@ -140,13 +150,13 @@ function pause(value){
 }
 $('pause').onclick=()=>pause(true);
 
-let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,speed,nextCar,serial,pendingTriple,lastTriple;
+let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,absorbed,speed,nextCar,serial,pendingTriple,lastTriple;
 let stop,shake,kick,impact,clearFX,boost,wave,flying,bits,popup,drag;
 let tankLeft,hold,blast,turn,fright,jump,crash;
 function tankInterval(){return CFG.tankMin+rand(CFG.tankMax-CFG.tankMin+1)}
 function reset(){
   tankLeft=tankInterval();hold=turn=fright=jump=crash=0;blast=null;
-  lane=1; wall=[]; cars=[]; age=dist=score=lines=combo=best=serial=0;
+  lane=1; wall=[]; cars=[]; age=dist=score=lines=combo=best=absorbed=serial=0;
   speed=CFG.speed; nextCar=0; pendingTriple=null; lastTriple=false; stop=shake=kick=boost=0;
   clearFX=wave=impact=popup=drag=null; flying=[];bits=[];
 }
@@ -154,6 +164,7 @@ reset();
 function car(x,z,w,h,color){return {x,z,w,h,color}}
 function start(){
   if(mode!=='title'&&mode!=='end')return;
+  $('shareBox').hidden=true;
   reset(); paused=false;scroll=clock=0;last=null;$('record').hidden=true;$('pause').hidden=false; mode='run';scene=null;
   // 保持居中即可拼满首排，后两辆从远端依次进入。
   cars=[car(1,4,1,1,0),car(2,4+CFG.startGap,1,1,1)];
@@ -167,6 +178,10 @@ function hud(){
 }
 function end(reason){
   mode='end';drag=null;$('pause').hidden=true;
+  $('headline').textContent=score>record?'★ 刷新纪录！':'本局结束';
+  $('shareBox').hidden=$('share').hidden=false;
+  $('notice').textContent='';
+  $('manual').hidden=true;
   if(score>record){
     record=score;
     try{localStorage.setItem(recordKey,String(score))}catch{}
@@ -177,6 +192,26 @@ function end(reason){
   $('hud').hidden=true;$('result').hidden=$('go').hidden=false;
   $('go').textContent='再来一局';$('go').setAttribute('aria-label','再来一局');$('ui').className='end';
 }
+function shareText(){
+  return `玫红黄昏里，我的磁力鼠一路狂飙 ${Math.floor(dist)} 米，吸走 ${absorbed} 辆车！消了 ${lines} 排，最高连消 ${best} 次。换你上滑板！\nhttps://purpleblu.github.io/magnet-mouse/`;
+}
+$('share').onclick=async()=>{
+  const text=shareText(),nav=globalThis.navigator;
+  $('notice').textContent='';
+  if(nav?.share){
+    try{await nav.share({text});return}
+    catch(error){if(error?.name==='AbortError')return}
+  }
+  try{
+    await nav.clipboard.writeText(text);
+    $('notice').textContent='战绩已复制，去约战吧！';
+  }catch{
+    const field=$('manual');
+    $('share').hidden=true;
+    $('notice').textContent='请手动复制战绩和链接';
+    field.value=text;field.hidden=false;field.focus();field.select();
+  }
+};
 $('go').onclick=()=>paused?pause(false):start();
 function move(step){
   if(paused||mode!=='run')return;
@@ -185,6 +220,7 @@ function move(step){
   if(lane!==prev)turn=(lane-prev)*.24;
 }
 addEventListener('keydown',e=>{
+  if(e.target===$('manual')||e.target===$('share'))return;
   if(e.key==='Escape'||e.key.toLowerCase()==='p'){
     if(!e.repeat)pause(!paused);
   }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
@@ -214,6 +250,33 @@ canvas.onpointerup=e=>{
   dragTo(e);drag=null;
 };
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+// 只有完整落在滑板上的车才可能封死三个落点。
+function trapped(x,w,h){
+  for(let l=0;l<=CFG.lanes-CFG.cols;l++){
+    const z=front(x-l,w);
+    if(z+h<CFG.rows)return false;
+    wall.push({x:x-l,z,w,h});
+    const clears=fullRows().length;
+    wall.pop();
+    if(clears)return false;
+  }
+  return true;
+}
+function needsExit(x,w,h){
+  if(x<CFG.lanes-CFG.cols||x+w>CFG.cols)return false;
+  if(trapped(x,w,h))return true;
+  // 预看最近一辆车保持当前车道吸附后的墙形。
+  const a=cars.find(c=>!c.missed);
+  if(!a||a.tanker||wave)return false;
+  const col=a.x-lane;
+  if(col<0||col+a.w>CFG.cols)return false;
+  const z=front(col,a.w);
+  if(z+a.h>=CFG.rows)return false;
+  wall.push({...a,x:col,z});
+  const blocked=!fullRows().length&&trapped(x,w,h);
+  wall.pop();
+  return blocked;
+}
 function spawn(){
   if(serial<2){
     cars.push(car(3+serial,13,1,1,2+serial));
@@ -238,7 +301,12 @@ function spawn(){
   pendingTriple=null;
   const [w,h]=shape;
   lastTriple=w===3;
-  const x=rand(CFG.lanes-w+1);
+  let x=rand(CFG.lanes-w+1);
+  // 六车道中央只有单格和双格车可能无解。向外移一格，留出驶过或擦边的选择。
+  if(!tanker&&needsExit(x,w,h)){
+    const left=w===1 ? x===2 : rand(2)===0;
+    x+=left?-1:1;
+  }
   if(dist>=CFG.tankMeters)tankLeft=tanker?tankInterval():tankLeft-1;
   cars.push({...car(x,13,w,h,(serial++ + 2)%4),tanker});
   const progress=Math.min(1,dist/CFG.rampMeters);
@@ -282,6 +350,7 @@ function attach(a,x,z){
     effect(285,1180,.27);fright=.27;score+=CFG.bouncePoints;
     return;
   }
+  absorbed++;
   const b={...a,x,z};wall.push(b);impact={b,t:0};
   effect(590,95,.095,"triangle",.8);stop=CFG.hitStop;shake=.14;kick=.18;
   burst(px(lane+x+b.w/2,z),py(z),11,neon);
