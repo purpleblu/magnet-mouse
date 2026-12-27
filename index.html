@@ -39,7 +39,12 @@ h1{font-size:30em;margin:0;letter-spacing:.08em;color:#FBFF12;text-shadow:0 .1em
 #ui.end #result{animation:slideIn .34s ease-out}
 @keyframes slideIn{from{transform:translateY(200%)}}
 body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#stage{position:relative;overflow:hidden;overflow:clip}
+#scenery{display:none}
+@media(min-aspect-ratio:1/1){
+  #scenery{display:block;position:fixed;inset:0;filter:blur(7px) brightness(.52);transform:scale(1.05);pointer-events:none}
+  #stage{box-shadow:0 0 48px #080414;outline:2px solid #ffffff38}
+}
+#stage{z-index:1;position:relative;overflow:hidden;overflow:clip}
 #hud{top:10em;width:296em;left:10em}
 #hud div{min-width:84em}
 #hud div:nth-child(2){min-width:110em}
@@ -60,7 +65,8 @@ button{min-width:var(--target);min-height:var(--target)}
 #ui.paused{background:#0009}
 .paused #go{top:46%}
 #shareBox{position:absolute;bottom:18%;width:306em;text-align:center;pointer-events:auto}
-#share{font:bold 20em sans-serif;padding:.5em 1.6em;background:#41EAD4;color:#111;border:0;transform:skew(-7deg);cursor:pointer}
+#save,#share{font:bold 20em sans-serif;padding:.5em .8em;background:#41EAD4;color:#111;border:0;transform:skew(-7deg);cursor:pointer}
+#save{display:inline-block;background:#FBFF12;text-decoration:none;margin-right:.5em}
 #notice{display:block;font-size:16em;background:#111;color:#FBFF12}
 #manual{display:block;width:100%;font:14em/1.25 sans-serif;resize:none;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;touch-action:auto}
 .end #result{top:9%}
@@ -85,7 +91,7 @@ button{min-width:var(--target);min-height:var(--target)}
 <div>本地最高分<b id="high"></b></div>
 </section>
 <section id="shareBox" hidden>
-<button id="share">分享战绩 ↗</button>
+<a id="save" download="magnet-mouse.png">保存图卡</a><button id="share">分享战绩 ↗</button>
 <span id="notice" role="status"></span>
 <textarea id="manual" rows="4" readonly hidden aria-label="手动复制战绩"></textarea>
 </section>
@@ -97,14 +103,14 @@ button{min-width:var(--target);min-height:var(--target)}
 <button class="ctrl" id="sound" aria-label="全部静音" aria-pressed="false"><span id="soundLabel">声</span></button>
 <button id="go" aria-label="开始游戏">开始游戏</button>
 <span id="tip"></span>
-</main></div>
+</main></div><canvas id="scenery" aria-hidden="true"></canvas>
 <script>
 'use strict';
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
   lanes:6, cols:4, rows:6, speed:5.1, acceleration:0.039, topSpeed:6.9,
   pressureStart:1800, pressureStep:550, pressureMax:8, speedStep:0.22, gapStep:0.085, wideStep:1,
-  openingGap:2.9, startGap:6.5, gap:5.3, crest:20, active:14, wideAt:10, tripleAt:26, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
+  openingGap:2.35, startGap:5.45, gap:5.3, crest:20, active:14, wideAt:10, tripleAt:26, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
   tankAt:18, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
   points:100, bouncePoints:20, shapes:[[1,1,52],[1,2,16],[2,1,26],[2,2,6],[3,1,5],[3,2,2]]
@@ -130,7 +136,7 @@ function resize(){
   W=canvas.width=416; H=canvas.height=clamp(round(height/scale),840,960); X=W/2;
   unit=60;dragStep=Math.max(20,CFG.dragCells*unit*scale);
   $('stage').style.cssText='width:'+W*scale+'px;height:'+H*scale+'px;--height:'+H+'px;--scale:'+scale+';--target:'+Math.min(44/scale,64)+'px';
-  $('tip').textContent='左右换道吸附来车，拼满四格消除冲刺！';
+  $('tip').textContent='接住前三辆后右移一格，拼满四格冲刺！';
   scene=boostShade=null;drag=null;last=null;
   draw();
 }
@@ -369,13 +375,43 @@ function end(reason){
   $('notice').textContent='';
   $('manual').hidden=true;
   $('high').textContent=record;
+  makeCard();
   $('reason').textContent=reason;$('finalDist').textContent=Math.floor(dist)+' 米';
   $('finalRows').textContent=lines+' 排';$('finalCombo').textContent=best+' 次';$('finalScore').textContent=score;
   $('hud').hidden=true;$('result').hidden=$('go').hidden=false;
   $('go').textContent='再来一局';$('go').setAttribute('aria-label','再来一局');$('ui').className='end';
 }
+let cardFile;
+function makeCard(){
+  const card=surface(832,1080,()=>{
+    g.drawImage(canvas,0,0,W,420,0,0,832,840);
+    const shade=g.createLinearGradient(0,330,0,750);
+    shade.addColorStop(0,'#10101000');shade.addColorStop(1,ink);
+    box(0,330,832,750,shade);
+    function label(text,x,y,size,color=white){
+      g.font='900 '+size+'px sans-serif';
+      g.fillStyle=color;g.fillText(text,x,y,710);
+    }
+    box(0,44,510,98,ink);
+    label('磁力鼠  /  MAGNET MOUSE',32,109,35,mark);
+    label('本局得分',56,558,36,neon);
+    label(score,48,704,148,mark);
+    box(56,750,720,4,sky);
+    for(const [i,[name,value]] of [['距离 / 米',Math.floor(dist)],['消除 / 排',lines],['最高分',record]].entries()){
+      const x=56+i*246;
+      label(name,x,820,32,neon);
+      g.font='900 52px sans-serif';g.fillStyle=white;g.fillText(value,x,900,220);
+    }
+    box(0,966,832,114,sky);
+    label('purpleblu.github.io/magnet-mouse/',56,1038,36);
+  });
+  const url=card.toDataURL('image/png');
+  $('save').href=url;
+  const bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
+  cardFile=typeof File==="function"&&new File([bytes],'magnet-mouse.png',{type:'image/png'});
+}
 function shareText(){
-  return `玫红黄昏里，我的磁力鼠一路狂飙 ${Math.floor(dist)} 米，吸走 ${absorbed} 辆车！消了 ${lines} 排，最高连消 ${best} 次。换你上滑板！\nhttps://purpleblu.github.io/magnet-mouse/`;
+  return `玫红黄昏里，我的磁力鼠一路狂飙 ${Math.floor(dist)} 米，拿到 ${score} 分，最高分 ${record}！消了 ${lines} 排，最高连消 ${best} 次。换你上滑板！\nhttps://purpleblu.github.io/magnet-mouse/`;
 }
 $('share').onclick=async()=>{
   const text=shareText(),nav=globalThis.navigator;
@@ -383,14 +419,18 @@ $('share').onclick=async()=>{
   const current=()=>!panel.hidden&&run===roundId;
   $('notice').textContent='';
   if(nav?.share){
-    try{await nav.share({text});return}
+    try{
+      const files=[cardFile];
+      await nav.share(cardFile&&nav.canShare?.({files})?{text,files}:{text});
+      return;
+    }
     catch(error){if(error?.name==='AbortError')return}
   }
   if(!current())return;
   try{
     await nav.clipboard.writeText(text);
     if(!current())return;
-    $('notice').textContent='战绩已复制，去约战吧！';
+    $('notice').textContent='文案和链接已复制，可另存图卡';
   }catch{
     if(!current())return;
     const field=$('manual');
@@ -489,7 +529,7 @@ function pressure(){
 }
 // 首秀前空出至少 11 格，冲刺也不会压缩车距。
 const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt,48];
-const opening=[1,2,3,4,3,1,4,2];
+const opening=[1,2,3,5,2,1,3,2,5,3,2,1,3,2,1,2];
 function skinFor(w,h){
   const roll=rand(100);
   if(w===1&&h===2)return roll<14?'van':'';
@@ -497,11 +537,11 @@ function skinFor(w,h){
   return roll<5?'bike':roll<9?'police':roll<13?'taxi':'';
 }
 function spawn(){
-  // 两组各铺满中间四道，首消后第二组可被冲击波扫走。
+  // 前三辆居中接住，右移一格接第四辆。固定序列不在第四道出车。
   if(serial<opening.length){
     cars.push({...car(opening[serial],CFG.crest,1,1,serial%4),skin:skinFor(1,1)});
     serial++;
-    nextCar=serial===opening.length?5.3:CFG.openingGap;
+    nextCar=serial===opening.length?5.3:serial===3?4:CFG.openingGap;
     return;
   }
   const until=(debuts[debut]??Infinity)-age;
@@ -1296,8 +1336,8 @@ function grid(){
   const max=mode==='title'?1:CFG.rows;
   for(let z=0;z<max;z++){
     strip(lane,lane+4,z,z+1,'#10101023');
-    strip(lane,lane+4,z,z+.024,'#41EAD442');
-    for(let i=0;i<=4;i++)strip(lane+i-.017,lane+i+.017,z,z+1,i===0||i===4?'#41EAD4e0':'#41EAD466');
+    strip(lane,lane+4,z,z+.024,'#41EAD469');
+    for(let i=0;i<=4;i++)strip(lane+i-.017,lane+i+.017,z,z+1,i===0||i===4?'#41EAD4e0':'#41EAD488');
   }
   strip(lane,lane+4,0,.06,neon);strip(lane,lane+4,max-.04,max,'#aaf8ffaa');
   for(let i=0;i<4;i++)box(px(lane+i,0)+5,base+2,unit-10,4,neon);
@@ -1404,7 +1444,15 @@ function draw(){
     g.rotate(clamp(bank,-.018,.018)+.004*sin(camTime*.91));
     g.scale(1.035,1.035);g.translate(-X,-H*.72);
   }
-  road();grid();
+  road();
+  // 横屏只在首次绘制或切换场景时采样街景，避免每帧模糊整个窗口。
+  const scenery=$('scenery');
+  if(innerWidth>=innerHeight&&scenery.dataset.scene!==String(title)){
+    scenery.width=W;scenery.height=H;
+    scenery.getContext('2d').drawImage(canvas,0,0);
+    scenery.dataset.scene=String(title);
+  }
+  grid();
   if(title){
     for(const a of demo){g.globalAlpha=a.z===0?.82:1;vehicle(a)}g.globalAlpha=1;
     logo();
