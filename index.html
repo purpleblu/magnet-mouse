@@ -196,9 +196,14 @@ let mode='title',lane,wall,cars,age,dist,score,lines,combo,best,absorbed,speed,n
 let stop,shake,kick,impact,clearFX,boost,wave,flying,bits,popup,drag;
 let tankLeft,hold,blast,turn,fright,jump,crash;
 function tankInterval(){return CFG.tankMin+rand(CFG.tankMax-CFG.tankMin+1)}
+let pan=0,bank=0,follow=0,camTime=0;
 let lift=0,liftVelocity=0,sceneHorizon;
 function updateCamera(dt){
   // 临界阻尼的解析步进。用现实秒，切换倍速不改变镜头速度。
+  camTime+=dt;
+  follow+=(lane-1-follow)*(1-Math.exp(-5*dt));
+  bank+=((lane-1-follow)*.027-bank)*(1-Math.exp(-9*dt));
+  pan=14*sin(camTime*.49)+3*sin(camTime*1.36)+follow*9;
   const rows=front(0,CFG.cols);
   const target=rows<=2?0:rows===3?.48:rows===4?.84:1;
   const omega=target>lift?7:5;
@@ -208,6 +213,7 @@ function updateCamera(dt){
   liftVelocity=(liftVelocity-omega*v*dt)*decay;
 }
 function reset(){
+  pan=bank=follow=camTime=0;
   lift=liftVelocity=0;
   debut=previousWidth=widthRun=0;tankLeft=tankInterval();hold=turn=fright=jump=crash=0;blast=null;
   lane=1; wall=[]; cars=[]; age=dist=score=lines=combo=best=absorbed=serial=0;
@@ -545,14 +551,19 @@ function py(z){
   if(z<0)return base-z*H*.041;
   const u=clamp((z-CFG.active)/(CFG.crest-CFG.active),0,1);
   const flat=Math.min(z,CFG.active);
-  // 坡底用短过渡段接入平面，保留非零的屏幕速度。
-  const slope=.73*10*(CFG.crest-CFG.active)/(CFG.active*24);
-  const ramp=u<.2?slope*u+(1.4375-10*slope)*u*u+(25*slope-.3125)*u*u*u:
-    .27-(.27-.055)*((1-u)/.8)**2;
-  return base-(base-horizon)*(.73*flat*24/(CFG.active*(10+flat))+ramp);
+  const drop=H*(mode==='title'?.204:.225+.057*lift);
+  const run=base-horizon-drop;
+  // 接缝处匹配平路切线，坡顶水平。只改变投影，不修改行驶距离。
+  const tangent=drop*10*(CFG.crest-CFG.active)/(CFG.active*24);
+  return base-drop*flat*24/(CFG.active*(10+flat))
+    -run*u*u*(3-2*u)-tangent*u*(1-u)**2;
 }
-function size(z){return unit/(1+Math.max(-4,z)*.102)}
-function px(l,z){return X+(l-3)*size(z)}
+function size(z){
+  const u=clamp((z-CFG.active)/(CFG.crest-CFG.active),0,1);
+  return unit/(1+Math.max(-8,z)*.094+1.65*u*u*(1.55-.55*u));
+}
+function center(z){return X+pan*(1-size(z)/unit)}
+function px(l,z){return center(z)+(l-3)*size(z)}
 function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(round(x),round(y),round(w),round(h))}
 function poly(v,c){
   g.fillStyle=c;g.beginPath();
@@ -588,9 +599,9 @@ function landscape(){
     const x=noise(i)*W,y=noise(i+17)*horizon;
     poly([x,y,x-97,y-34,x-31,y-16,x-37,y-15],i%4?'#9e124555':white);
   }
-  oval(X,horizon-6,49,49,mark);
+  oval(X,horizon-6,39,39,mark);
   for(let d of [-1,1])for(let i=0;i<27;i++){
-    const x=X+d*(42+i*7),y=horizon-15-noise(i+d*38)*(25+i*7);
+    const x=X+d*(37+i*7),y=horizon-15-noise(i+d*38)*(25+i*7);
     box(x,y,d*20,H,asphalt);box(x,y-15,2,22,ink);
     for(let j=0;j<7;j++)box(x+3*d,y+5+j*10,d*6,2,j%3?ink:sky);
   }
@@ -611,11 +622,24 @@ function shop(i){
       line([0,y-7,154,y+k-7],ink,6);
     }
     poly([0,360,154,335,154,433,0,510],ink);
+    // 透视橱窗，冷柜层板与门框
+    for(let j=0;j<5;j++){
+      const x=5+j*30,top=370-x*.22,bot=496-x*.5;
+      poly([x,top,x+26,top-6,x+26,bot-13,x,bot],j%2?neon:mark);
+      poly([x+2,top+3,x+24,top-2,x+24,bot-16,x+2,bot-5],asphalt);
+      for(let r=0;r<3;r++){
+        const h=top+20+r*17;
+        line([x+3,h,x+23,h-6],neon,2);
+        for(let p=0;p<4;p++)box(x+4+p*5,h-9-p*1.5,3,6,[sky,mark,ink][(r+p)%3]);
+      }
+      line([x+6,top+22,x+17,top+3],white,2);
+    }
     for(let j=0;j<9;j++){
       const x=j*18;
       poly([x,338-x*.16,x+18,335-x*.16,x+14,359-x*.19,x-4,362-x*.19],j%2?ink:sky);
       if(j%2)oval(x,381-x*.26,6,11,mark);
     }
+    for(let j=0;j<3;j++)line([0,317+j*7,154,298+j*7],[c,ink,mark][j],5);
     box(76,t+61,46,137,ink);box(81,t+66,36,126,c);
     box(84,t+69,30,120,ink);
     for(let j=0;j<3;j++){
@@ -633,6 +657,10 @@ function shop(i){
   });
 }
 function strip(l,r,a,b,c){
+  if(b>CFG.active&&b-a>.32){
+    const mid=(a+b)/2;
+    strip(l,r,a,mid,c);strip(l,r,mid,b,c);return;
+  }
   poly([px(l,a),py(a),px(r,a),py(a),px(r,b),py(b),px(l,b),py(b)],c)
 }
 function road(){
@@ -642,18 +670,18 @@ function road(){
   }
   const offset=horizon-sceneHorizon;
   if(offset>0)box(0,0,W,offset+1,sky);
-  g.drawImage(scene,0,offset);
+  g.drawImage(scene,pan*.8-25,offset,W+50,H);
   box(0,horizon,W,H,asphalt);
   for(let d of [-1,1]){
     g.save();g.translate(X,0);g.scale(d,1);
     const fronts=[];
     for(let layer of [.56,1.36]){
-      const travel=scroll*layer+(d+1)*1.7;
+      const travel=scroll*layer+(d+1)*3.12;
 
       for(let j=0;j<10;j++){
         const n=Math.floor(travel/2.5)+j,z=20-(n*2.5-travel);
         if(z>20)continue;
-        const k=size(z)/60,x=k*(layer<1?300:193),y=py(z),i=(n+(d+1))%4;
+        const k=size(z)/60,x=k*(layer<1?320:194)+d*(center(z)-X),y=py(z),i=(n+(d+1)/2)%4;
         if(x>260)break;
         shops[i]??=shop(i);
         g.save();g.translate(x,y);g.scale(-k,k);
@@ -669,11 +697,18 @@ function road(){
     for(const {x,y,k,i,n} of fronts){
       const t=50+i*31;
       g.save();g.translate(x,y);g.scale(k,k);
-      if(n%5!==1&&n%5!==3){
+      if(n%5===0||n%5===2){
         g.drawImage(shops[i],76,t+61,46,137,-16,t-477,46,137);
         line([-14,t-476,-14,t-342],i%2?mark:neon,2);
       }else if(n%5===1){
+        box(0,-130,59,116,ink);box(49,-126,7,106,sky);
         g.drawImage(shops[i],20,369,53,111,2,-128,47,112);
+      }
+      if(n%4===2){
+        line([1,0,1,-191,-14,-210,-48,-210],ink,7);
+        line([-1,-8,-1,-188],neon,1.5);
+        box(-55,-214,38,12,ink);box(-52,-207,32,5,mark);
+        poly([-52,-202,-20,-202,0,-115,-74,-115],mark+'14');
       }
       if(n%4===1){
         line([3,0,-3,-508],ink,8);
@@ -694,24 +729,30 @@ function road(){
     }
     g.restore();
   }
-  oval(X,horizon+4,size(CFG.crest)*3.1,13,asphalt);
+  oval(center(CFG.crest),horizon+4,size(CFG.crest)*3.1,7,asphalt);
   // 合并路面和连续边线，避免分格重复填充。
   const left=[],right=[];
-  for(let z=-5;z<=CFG.crest;z++){
+  for(let z=-8;z<=CFG.crest;z+=.25){
     left.push(px(0,z),py(z));right.unshift(px(6,z),py(z));
   }
   poly(left.concat(right),asphalt);
   for(const edge of [left,right]){
     line(edge,ink,7);line(edge,mark,2);
   }
-  for(let z=-5-scroll%2;z<CFG.crest;z+=2){
+  for(let z=-8-scroll%2;z<CFG.crest;z+=2){
     const end=Math.min(CFG.crest,z+1);
+    for(const side of [-1,1]){
+      const l=3+side*3;
+      strip(l,l+side*.35,z,Math.min(z+2,CFG.crest),ink);
+      strip(l,l+side*.045,z,Math.min(z+2,CFG.crest),mark);
+      strip(l+side*.26,l+side*.33,z,end,sky);
+    }
     strip(-.16,-.09,z,end,neon);strip(6.09,6.16,z,end,neon);
   }
-  for(let z=-5-scroll%2;z<CFG.crest;z+=2)
+  for(let z=-8-scroll%2;z<CFG.crest;z+=2)
     for(let l=1;l<6;l++)strip(l-.034,l+.034,z,Math.min(CFG.crest,z+1.14),mark);
   for(let i=0;i<28;i++){
-    const z=16-(scroll*1.6+i*3.71)%21,l=i%2?5.6+noise(i):.4-noise(i);
+    const z=16-(scroll*1.6+i*3.71)%24,l=i%2?5.6+noise(i):.4-noise(i);
     strip(l,l+.025,z,z+1.2,i%3?'#fffdf156':neon);
   }
   if(boost>0){
@@ -743,7 +784,7 @@ function panel(x,y,w,h,r,c){
 function vehicle(a,l=a.x,z=a.z,attached=false){
   const id=[a.w,a.h,a.tanker?'tank':a.color%4].join('/');
   const truck=a.w>1,long=a.h===2,tank=a.tanker;
-  const w=64*a.w,h=long?94:64,r=long?37:16,b=w-12;
+  const w=64*a.w,h=long?94:64,r=long?39:19,b=w-15;
   if(!sprites.has(id))sprites.set(id,surface(w*2,h*2,()=>{
     g.scale(2,2);
     const [body,light,shade]=paint[tank?1:a.color%4];
@@ -752,6 +793,10 @@ function vehicle(a,l=a.x,z=a.z,attached=false){
     poly([b-2,r,w-5,8,w-3,h-26,b-2,h-11],shade);
     poly([5,r,16,5,w-6,5,b-2,r],light);
     poly([9,r,19,8,w-9,8,b-4,r],body);
+    poly([b+1,r+1,w-6,11,w-5,23,b+1,r+14],ink);
+    line([b+2,r+3,w-7,15],neon,2);
+    line([b+1,h-16,w-4,h-29],body,2);
+    line([14,r-5,20,9,w-12,9],light,2);
     if(long&&!tank){
       for(let x=20;x<b;x+=11)line([x,13,x-5,28],shade,3);
       for(let j=0;j<3;j++)line([b+1+j*3,39-j*7,b+1+j*3,57-j*7],ink,2);
@@ -788,7 +833,7 @@ function vehicle(a,l=a.x,z=a.z,attached=false){
   // 在拱后先上升，再向坡底俯冲。
   const hidden=clamp((z-CFG.crest+1.65)/1.65,0,1);
   const y=py(z)+height*hidden-8*clamp((z-CFG.active)/4,0,1);
-  g.save();g.translate(cx,y);g.scale(cx>X?-1:1,1);
+  g.save();g.translate(cx,y);g.scale(cx>center(z)?-1:1,1);
   oval(0,-2,ww*.49,s*.14,'#000b');
   g.drawImage(sprites.get(id),-ww/2,-height,ww,height);
   g.restore();
@@ -899,7 +944,7 @@ function hero(){
     }
   }
   g.restore();
-  const scale=Math.min(2.78,(y-base-14)/62);
+  const scale=Math.min(1.78,(y-base-14)/84);
   const my=y-14-60*scale;
   const tense=front(0,CFG.cols)>=5&&!crash;
   const phase=clock*(tense?14:7),look=tense&&sin(phase*.4)>.48;
@@ -1098,11 +1143,16 @@ const demo=[car(1,0,1,1,0),car(2,0,1,1,1),car(4,0,1,1,3),car(3,1.73,1,1,2),
   car(1,2.55,1,2,4),car(4,4.07,1,1,5),car(2,5.35,1,1,1),car(0,6.62,1,1,3),car(5,6.95,1,1,0)];
 function draw(){
   const title=mode==='title';
-  horizon=H*(title?.265:.346-.055*lift);
-  base=H*(title?.59:.695+.014*lift);
+  horizon=H*(title?.255:.285-.048*lift);
+  base=H*(title?.59:.683+.014*lift);
   g.save();
   if(shake>0&&mode==='run'){
     g.translate(X,H/2);g.scale(1.035,1.035);g.translate(-X+shake*(rand(46)-23),-H/2+shake*(rand(46)-23));
+  }
+  if(!title){
+    g.translate(X,H*.72+sin(camTime*2.5)*1.3);
+    g.rotate(clamp(bank,-.018,.018)+.004*sin(camTime*.91));
+    g.scale(1.035,1.035);g.translate(-X,-H*.72);
   }
   road();grid();
   if(title){
