@@ -103,7 +103,7 @@ button{min-width:var(--target);min-height:var(--target)}
 // CFG — 速度和距离以格为内部单位，计时全部用秒。
 const CFG={
   lanes:6, cols:4, rows:6, speed:4.6, acceleration:0.039, topSpeed:6.9,
-  pressureStart:4000, pressureStep:1000, pressureMax:6, speedStep:0.12, gapStep:0.05, wideStep:1,
+  pressureStart:1800, pressureStep:550, pressureMax:8, speedStep:0.22, gapStep:0.085, wideStep:1,
   openingGap:4.3, startGap:6.5, gap:5.3, crest:20, active:14, wideAt:6.85, tripleAt:22, denseAt:40, rampTime:30, tripleGap:4, gapJitter:1.1, metersPerCell:5, dragCells:0.58,
   hitStop:0.074, flash:0.17, collect:0.24, boost:0.84, boostFactor:2.35,
   tankAt:14, tankMin:22, tankMax:34, tankPoints:50, tankGap:4, crashTime:1.2,
@@ -330,24 +330,24 @@ canvas.onpointerup=e=>{
 };
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
 // 只有完整落在滑板上的车才可能封死三个落点。
-function trapped(x,w,h){
+function trapped(x,w,h,kind){
   for(let l=0;l<=CFG.lanes-CFG.cols;l++){
     const z=front(x-l,w);
     if(z+h<CFG.rows)return false;
-    wall.push({x:x-l,z,w,h});
+    wall.push({x:x-l,z,w,h,kind});
     const clears=fullRows().length;
     wall.pop();
     if(clears)return false;
   }
   return true;
 }
-function needsExit(x,w,h){
+function needsExit(x,w,h,kind){
   if(x<2||x+w>4)return false;
   // 枚举在途车的三个站位及被冲击波扫走的分支。只在生成时运行。
   const pending=cars.filter(a=>!a.missed);
   if(front(0,4)+h+pending.reduce((n,a)=>n+a.h,0)<CFG.rows)return false;
   function check(i){
-    if(i===pending.length)return trapped(x,w,h);
+    if(i===pending.length)return trapped(x,w,h,kind);
     if(check(i+1))return true;
     const a=pending[i],saved=wall;
     for(let l=0;l<=2;l++){
@@ -373,8 +373,8 @@ function needsExit(x,w,h){
 function pressure(){
   return dist<=CFG.pressureStart?0:Math.min(CFG.pressureMax,Math.ceil((dist-CFG.pressureStart)/CFG.pressureStep));
 }
-// 首秀前空出至少 9 格，冲刺也不会压缩车距。
-const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt];
+// 首秀前空出至少 11 格，冲刺也不会压缩车距。
+const debuts=[CFG.wideAt,CFG.tankAt,CFG.tripleAt,55,85];
 function spawn(){
   if(serial<4){
     cars.push(car(serial+1,CFG.crest,1,1,serial));
@@ -383,58 +383,70 @@ function spawn(){
     return;
   }
   const until=(debuts[debut]??Infinity)-age;
-  if(until>0&&until*speed<9){
+  if(until>0&&until*speed<11){
     nextCar=until*speed;
     return;
   }
   const intro=until<=0;
   const tanker=intro?debut===1:tankLeft===1;
-  let shape=age<5?[1,1]:intro?[[2,1],[1,2],[3,1]][debut]:pendingTriple;
+  let shape=age<5?[1,1]:intro?[[2,1],[1,2],[3,1],[2,2,0,"L"],[3,2,0,"T"]][debut]:pendingTriple;
   if(tanker)shape=[1,2];
   if(!shape){
     const maxWidth=debut<3?2:3;
-    const mix=debut===3&&age<CFG.denseAt&&widthRun>=2;
+    const mix=debut>=3&&widthRun>=2;
     const shapes=CFG.shapes.filter(([w])=>w<=maxWidth&&(!mix||w!==previousWidth));
+    if(previousWidth===1){
+      if(debut>=4)shapes.push([2,2,14+pressure()*2,"L"]);
+      if(debut>=5)shapes.push([3,2,14+pressure(),"T"]);
+    }
     const extra=pressure()*CFG.wideStep;
-    const weight=([w,h,base])=>base+(w===2&&h===2?extra:0);
+    const weight=([w,h,base])=>base+(h===2?extra*2:0);
     let p=rand(shapes.reduce((s,v)=>s+weight(v),0));
     shape=shapes.find(s=>(p-=weight(s))<0);
     // 先留出前方间隔。连续三格车共用上一辆已留的间隔。
     if(shape[0]===3&&!lastTriple){
-      pendingTriple=shape;nextCar=CFG.tripleGap;
+      pendingTriple=shape;nextCar=CFG.tripleGap*(1-pressure()/12);
       return;
     }
   }
   pendingTriple=null;
-  const [w,h]=shape;
+  const [w,h,,kind]=shape;
   widthRun=w===previousWidth?widthRun+1:1;
   previousWidth=w;
   lastTriple=w===3;
   let x=rand(CFG.lanes-w+1);
   if(intro){
     // 首辆宽车贴边，需要选择换道接住或留中弹飞。
-    x=[rand(2)*4,2+rand(2),rand(2)*3][debut++];
+    x=[rand(2)*4,2+rand(2),rand(2)*3,rand(2)*4,rand(2)*3][debut++];
   }
+  else if(!tanker&&w<=2&&rand(10)<pressure())x=2+rand(3-w);
   // 六车道中央只有单格和双格车可能无解。向外移一格，留出驶过或擦边的选择。
-  if(!tanker&&needsExit(x,w,h)){
+  if(!tanker&&needsExit(x,w,h,kind)){
     const left=w===1 ? x===2 : rand(2)===0;
     x+=left?-1:1;
   }
-  if(debut>=2)tankLeft=tanker?tankInterval():tankLeft-1;
-  cars.push({...car(x,CFG.crest,w,h,serial++%4),tanker});
+  if(debut>=2)tankLeft=tanker?tankInterval()+pressure()*2:Math.max(1,tankLeft-1);
+  cars.push({...car(x,CFG.crest,w,h,serial++%4),tanker,kind});
   const progress=clamp((age-CFG.denseAt)/CFG.rampTime,0,1);
   const gap=CFG.startGap+(CFG.gap-CFG.startGap)*progress-pressure()*CFG.gapStep;
-  nextCar=gap+Math.random()*CFG.gapJitter+(h-1)*0.5+(lastTriple?CFG.tripleGap:intro?3.2:0);
+  const wideGap=lastTriple?CFG.tripleGap*(1-pressure()/12):0;
+  // 车距超过最高存活堆高，保证接触顺序与预检枚举顺序一致。
+  nextCar=Math.max(CFG.rows-1+.1,gap)+Math.random()*CFG.gapJitter+(h-1)*0.5+(intro?5:wideGap);
 }
 function overlap(x,w,y,v){return x<y+v&&y<x+w}
+// 两种异形底排均占满车宽，落点取整段最高处。上排仅占一格。
+function spans(b){
+  if(!b.kind)return [b];
+  return [{...b,kind:null,h:1},{...b,kind:null,h:1,w:1,x:b.x+(b.kind==='T'?1:0),z:b.z+1}];
+}
 function front(x,w){
   let z=0;
-  for(const b of wall)if(overlap(x,w,b.x,b.w))z=Math.max(z,b.z+b.h);
+  for(const car of wall)for(const b of spans(car))if(overlap(x,w,b.x,b.w))z=Math.max(z,b.z+b.h);
   return z;
 }
 function fullRows(){
   const counts=Array(front(0,CFG.cols)).fill(0);
-  for(const b of wall)for(let i=b.z;i<b.z+b.h;i++)counts[i]+=b.w;
+  for(const car of wall)for(const b of spans(car))for(let i=b.z;i<b.z+b.h;i++)counts[i]+=b.w;
   return counts.flatMap((v,i)=>v===CFG.cols?[i]:[]);
 }
 function explode(a,z){
@@ -478,6 +490,8 @@ function attach(a,x,z){
 }
 // 满排整体删除，跨排车只切掉被消除的部分。其余车保持原列。
 function removeRows(rows){
+  if(!rows.length)return;
+  wall=wall.flatMap(b=>b.kind&&rows.some(r=>r===b.z||r===b.z+1)?spans(b):[b]);
   for(const b of wall){
     const before=rows.filter(r=>r<b.z).length;
     b.h-=rows.filter(r=>r>=b.z&&r<b.z+b.h).length;
@@ -521,15 +535,16 @@ function tick(dt){
   }
   age+=dt;boost=Math.max(0,boost-dt);
   speed=Math.min(CFG.topSpeed,CFG.speed+Math.max(0,age-CFG.denseAt)*CFG.acceleration)+pressure()*CFG.speedStep;
-  const dz=dt*speed*(boost>0?CFG.boostFactor:1);
-  dist+=dz*CFG.metersPerCell;scroll+=dz;
+  const visual=dt*speed*(boost>0?CFG.boostFactor:1);
+  const dz=Math.min(visual,dt*(CFG.topSpeed+CFG.pressureMax*CFG.speedStep));
+  dist+=dz*CFG.metersPerCell;scroll+=visual*1.38;
   // 已在路上的后车与生成计时一起延迟，保留原本的车距。
   const delay=Math.min(hold,dz);hold-=delay;
   if((nextCar-=dz-delay)<=0)spawn();
   if(wave)wave.z+=dt*(20+wave.power*2);
   for(const a of cars){
     a.z-=a.missed?dz:dz-delay;
-    if(a.z>CFG.active||a.z<0&&a.missed)continue;
+    if(a.z>CFG.active||a.missed)continue;
     if(wave&&a.z<=wave.z&&abs(a.x+a.w/2-wave.x)<2.25+wave.power*.6+a.w/2){
       flying.push({...a,t:0,dir:a.x+a.w/2<wave.x?-1:1});a.gone=true;
       burst(px(a.x+a.w/2,a.z),py(a.z),8,'#fff');continue;
@@ -551,7 +566,7 @@ function py(z){
   if(z<0)return base-z*H*.041;
   const u=clamp((z-CFG.active)/(CFG.crest-CFG.active),0,1);
   const flat=Math.min(z,CFG.active);
-  const drop=H*(mode==='title'?.204:.225+.057*lift);
+  const drop=H*(mode==='title'?.204:.252+.057*lift);
   const run=base-horizon-drop;
   // 接缝处匹配平路切线，坡顶水平。只改变投影，不修改行驶距离。
   const tangent=drop*10*(CFG.crest-CFG.active)/(CFG.active*24);
@@ -567,7 +582,7 @@ function px(l,z){return center(z)+(l-3)*size(z)}
 function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(round(x),round(y),round(w),round(h))}
 function poly(v,c){
   g.fillStyle=c;g.beginPath();
-  for(let i=0;i<v.length;i+=2)g.lineTo(round(v[i]),round(v[i+1]));
+  for(let i=0;i<v.length;i+=2)g.lineTo(v[i],v[i+1]);
   g.closePath();g.fill();
 }
 function line(v,c,w=2){
@@ -637,9 +652,10 @@ function shop(i){
     for(let j=0;j<9;j++){
       const x=j*18;
       poly([x,338-x*.16,x+18,335-x*.16,x+14,359-x*.19,x-4,362-x*.19],j%2?ink:sky);
-      if(j%2)oval(x,381-x*.26,6,11,mark);
+      if(i===2&&j%2)oval(x,381-x*.26,6,11,mark);
     }
     for(let j=0;j<3;j++)line([0,317+j*7,154,298+j*7],[c,ink,mark][j],5);
+    if(i===0||i===3){
     box(76,t+61,46,137,ink);box(81,t+66,36,126,c);
     box(84,t+69,30,120,ink);
     for(let j=0;j<3;j++){
@@ -647,14 +663,55 @@ function shop(i){
       if(i%2)poly([87,y,99,y+9,111,y,111,y+12,99,y+21,87,y+12],c);
       else line([99,y-7,109,y+6,99,y+19,89,y+6,99,y-7],c,4);
     }
-    box(20,369,53,111,ink);box(24,373,45,101,c);box(26,375,41,97,asphalt);
-    for(let j=0;j<3;j++){
-      box(28,378+j*14,37,12,white);
-      for(let k=0;k<6;k++)box(29+k*6,381+j*14,4,9,[sky,neon,ink][(j+k)%3]);
     }
-    box(51,423,14,5,mark);box(32,449,29,9,ink);
     line([0,502,154,422],c,3);
   });
+}
+// 路缘近景，以店铺为单位轮换，两侧相位错开。
+function streetProp(type){
+  const c=type%2?neon:mark;
+  switch(type){
+    case 0: // 便利店三色檐
+      for(let i=0;i<3;i++)box(-8,-144+i*8,111,8,[neon,ink,mark][i]);
+      box(-6,-120,5,115,neon);break;
+    case 1: // 拉面摊
+      box(-8,-115,94,110,ink);box(-4,-85,84,42,mark);
+      for(let x=-12;x<84;x+=16)box(x,-111,14,35,sky);
+      for(let x=4;x<74;x+=25)poly([x,-57,x+20,-57,x+16,-45,x+5,-45],ink);
+      box(-12,-44,102,5,neon);break;
+    case 2:
+      line([-12,-149,98,-149],ink,6);
+      for(let x=0;x<96;x+=32){
+        box(x-7,-150,14,54,ink);oval(x,-122,15,23,ink);oval(x,-122,12,19,sky);
+        for(let j=-12;j<=12;j+=6)line([x-9,j-122,x+9,j-122],mark,1);
+      }break;
+    case 3: // 公交站
+      box(0,-141,6,141,ink);oval(3,-142,20,20,ink);oval(3,-142,16,16,c);
+      box(-8,-146,22,8,ink);box(-12,-113,31,46,ink);
+      for(let y=-108;y<-70;y+=7)box(-8,y,23,3,mark);break;
+    case 4:
+      box(-10,-42,24,42,ink);oval(2,-42,11,10,sky);box(-6,-40,16,36,sky);
+      box(-16,-32,36,12,ink);oval(2,-26,5,5,c);break;
+    case 5:
+      for(let x of [4,55]){oval(x,-18,18,18,ink);oval(x,-18,14,14,asphalt)}
+      line([4,-18,20,-42,30,-18,4,-18,20,-42,47,-42,30,-18,47,-42,55,-18],c,3);
+      line([47,-42,42,-53,53,-55],mark,3);line([12,-46,24,-46],ink,6);break;
+    case 6:
+      box(-4,-72,74,58,ink);box(0,-68,66,49,asphalt);
+      oval(24,-44,21,21,ink);
+      for(let i=0;i<8;i++)line([24,-44,24+17*cos(i*.785),-44+17*sin(i*.785)],c,3);
+      for(let y=-62;y<-23;y+=6)box(49,y,13,2,c);break;
+    case 7:
+      box(0,-156,82,156,ink);
+      for(let i=0;i<9;i++)box(i*5,-10-i*11,76-i*5,4,i%2?asphalt:c);
+      line([0,0,0,-53,55,-147],mark,4);break;
+    case 8:
+      box(-14,-218,95,64,ink);
+      for(let x=-7;x<63;x+=24)line([x+17,-209,x,-186,x+17,-163],neon,6);break;
+    case 9:
+      box(-10,-290,126,89,ink);box(-5,-285,116,79,sky);
+      oval(37,-248,31,31,mark);sparkle(53,-248,33,ink);break;
+  }
 }
 function strip(l,r,a,b,c){
   if(b>CFG.active&&b-a>.32){
@@ -687,30 +744,28 @@ function road(){
         g.save();g.translate(x,y);g.scale(-k,k);
         g.drawImage(shops[i],-150,-510);g.restore();
         if(layer<1)continue;
-        fronts.push({x,y,k,i,n});
-        if(n%5===3)for(let r=0;r<8;r++){
+        const type=(n*5+(d+1)*4)%13;
+        fronts.push({x,y,k,i,type});
+        if(type===1||type===6)for(let r=0;r<8;r++){
           const u=(clock*.72+r/8)%1;
-          oval(x+k*(9+sin(7*u)*8),y-k*(18+102*u),k*(4+11*u),k*11,'#fffdf18a');
+          oval(x+k*(9+sin(7*u)*8),y-k*(60+102*u),k*(4+11*u),k*11,'#fffdf18a');
         }
       }
     }
-    for(const {x,y,k,i,n} of fronts){
-      const t=50+i*31;
+    for(const {x,y,k,i,type} of fronts){
       g.save();g.translate(x,y);g.scale(k,k);
-      if(n%5===0||n%5===2){
-        g.drawImage(shops[i],76,t+61,46,137,-16,t-477,46,137);
-        line([-14,t-476,-14,t-342],i%2?mark:neon,2);
-      }else if(n%5===1){
-        box(0,-130,59,116,ink);box(49,-126,7,106,sky);
-        g.drawImage(shops[i],20,369,53,111,2,-128,47,112);
+      streetProp(type);
+      if(type===10){
+        shops[0]??=shop(0);
+        g.drawImage(shops[0],76,111,46,137,-16,-259,46,137);
       }
-      if(n%4===2){
+      if(type===11){
         line([1,0,1,-191,-14,-210,-48,-210],ink,7);
         line([-1,-8,-1,-188],neon,1.5);
         box(-55,-214,38,12,ink);box(-52,-207,32,5,mark);
         poly([-52,-202,-20,-202,0,-115,-74,-115],mark+'14');
       }
-      if(n%4===1){
+      if(type===12){
         line([3,0,-3,-508],ink,8);
         for(let j=0;j<3;j++){
           const h=-490+j*26;
@@ -751,9 +806,9 @@ function road(){
   }
   for(let z=-8-scroll%2;z<CFG.crest;z+=2)
     for(let l=1;l<6;l++)strip(l-.034,l+.034,z,Math.min(CFG.crest,z+1.14),mark);
-  for(let i=0;i<28;i++){
+  for(let i=0;i<36;i++){
     const z=16-(scroll*1.6+i*3.71)%24,l=i%2?5.6+noise(i):.4-noise(i);
-    strip(l,l+.025,z,z+1.2,i%3?'#fffdf156':neon);
+    strip(l,l+.025,z,z+1.65,i%3?'#41ead467':neon);
   }
   if(boost>0){
     const strength=Math.min(1,boost*5,(CFG.boost-boost)*10);
@@ -782,6 +837,29 @@ function panel(x,y,w,h,r,c){
   g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill();
 }
 function vehicle(a,l=a.x,z=a.z,attached=false){
+  if(a.kind){
+    const s=size(z),w=a.w*s*.96,u=a.kind==='T'?s:0;
+    const [body,light,shade]=paint[a.color%4];
+    const sy=s*(attached?1-.14*lift:1);
+    const hidden=clamp((z-CFG.crest+1.65)/1.65,0,1);
+    const y=py(z)+sy*1.32*hidden-8*clamp((z-CFG.active)/4,0,1);
+    g.save();g.translate(px(l+a.w/2,z)-w/2,y);
+    g.scale(s,sy);const b=w/s,t=u/s;
+    oval(b/2,0,b/2,.11,'#000b');
+    for(const x of [.08,b-.33])boxWheel(x);
+    function boxWheel(x){g.fillStyle=ink;g.fillRect(x,-.24,.25,.33)}
+    const outline=[0,0,0,-.68,t,-.68,t,-1.32,t+.9,-1.32,t+.9,-.68,b,-.68,b,0,0,0];
+    poly(outline,body);line(outline,ink,.09);
+    poly([0,-.68,t,-.68,t,-1.32,t+.9,-1.32,t+.8,-1.15,t+.12,-1.15,t+.12,-.52,.1,-.52],light);
+    poly([t+.9,-.68,b,-.68,b-.12,-.52,t+.8,-.52],light);
+    poly([b,-.68,b,0,b-.12,0,b-.12,-.52],shade);
+    poly([t+.9,-1.32,t+.9,-.68,t+.8,-.52,t+.8,-1.15],shade);
+    for(let x=.12;x<b-.14;x+=.12)for(let y=-.2;y<0;y+=.08)oval(x,y,.025,.025,shade);
+    line([.1,-.36,b-.18,-.36],ink,.19);
+    line([.16,-.39,b-.25,-.39],neon,.04);
+    line([t+.18,-.95,t+.72,-.95],ink,.14);
+    line(outline,ink,.065);g.restore();return;
+  }
   const id=[a.w,a.h,a.tanker?'tank':a.color%4].join('/');
   const truck=a.w>1,long=a.h===2,tank=a.tanker;
   const w=64*a.w,h=long?94:64,r=long?39:19,b=w-15;
