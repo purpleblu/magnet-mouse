@@ -135,20 +135,41 @@ function resize(){
   draw();
 }
 addEventListener('resize',resize);
+let effectsBus;
 function unlock(){
   if(muted)return;
   try{
-    audio??=new (window.AudioContext||window.webkitAudioContext)();
-    if(audio.state==='suspended')audio.resume().catch(()=>{});
-  }catch{}
+    if(!audio){
+      audio=new (window.AudioContext||window.webkitAudioContext)();
+      effectsBus=audio.createDynamicsCompressor();
+      effectsBus.threshold.value=-8;
+      effectsBus.knee.value=6;
+      effectsBus.ratio.value=10;
+      effectsBus.attack.value=.002;
+      effectsBus.release.value=.12;
+      effectsBus.connect(audio.destination);
+    }
+    if(audio.state!=='running')audio.resume().catch(err=>console.warn('音频恢复失败',err));
+  }catch(err){console.warn('音频初始化失败',err)}
 }
 addEventListener('pointerdown',unlock);
-function effect(from,to,duration,type='triangle',noiseLevel=0,volume=.065){
-  if(!audio||muted||audio.state!=='running')return;
+function effect(from,to,duration,type='triangle',noiseLevel=0,volume=.32){
+  if(!audio||muted)return;
+  // 恢复后补播刚触发的音效，避免长时间中断后集中播放。
+  if(audio.state!=='running'){
+    const requested=performance.now();
+    audio.resume().then(()=>{
+      if(audio.state==='running'&&performance.now()-requested<350)
+        effect(from,to,duration,type,noiseLevel,volume);
+    }).catch(()=>{});
+    return;
+  }
   const t=audio.currentTime,o=audio.createOscillator(),gain=audio.createGain();
   o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+duration);
-  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(volume,t+.004);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  o.connect(gain);gain.connect(audio.destination);o.start(t);o.stop(t+duration);
+  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(volume,t+.004);
+  gain.gain.linearRampToValueAtTime(volume*.65,t+duration*.45);
+  gain.gain.linearRampToValueAtTime(0,t+duration);
+  o.connect(gain);gain.connect(effectsBus);o.start(t);o.stop(t+duration);
   if(noiseLevel){
     const src=audio.createBufferSource(),buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
     const data=buf.getChannelData(0);
@@ -163,7 +184,7 @@ $('sound').onclick=()=>{
 };
 let rate=1,musicOn=true;
 const bgm=$('bgm');
-bgm.volume=.55;
+bgm.volume=.24;
 function playMusic(){
   if(musicOn&&bgm.paused){
     try{bgm.play()?.catch(()=>{})}catch{}
@@ -285,7 +306,7 @@ $('share').onclick=async()=>{
     field.value=text;field.hidden=false;field.focus();field.select();
   }
 };
-$('go').onclick=()=>paused?pause(false):start();
+$('go').onclick=()=>{unlock();paused?pause(false):start()};
 function move(step){
   if(paused||mode!=='run')return;
   const prev=lane;
@@ -302,7 +323,7 @@ addEventListener('keydown',e=>{
     if(!e.repeat)pause(!paused);
   }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault();move(e.key==='ArrowLeft'?-1:1);
-  }else if(e.key==='Enter'&&!e.repeat){e.preventDefault();unlock();$('go').click()}
+  }else if(e.key==='Enter'&&!e.repeat){e.preventDefault();$('go').click()}
 });
 canvas.onpointerdown=e=>{
   if(paused||mode!=='run'||drag||e.button!==0)return;
@@ -456,7 +477,7 @@ function fullRows(){
   return counts.flatMap((v,i)=>v===CFG.cols?[i]:[]);
 }
 function explode(a,z){
-  effect(135,34,.55,"sine",.85,.095);
+  effect(135,34,.55,"sine",.38,.36);
   const top=front(0,CFG.cols),n=Math.min(2,top);
   blast={x:a.x+.5,z,t:0};
   for(const b of wall)if(b.z+b.h>top-n)
@@ -483,7 +504,7 @@ function attach(a,x,z){
   }
   absorbed++;
   const b={...a,x,z};wall.push(b);impact={b,t:0};
-  effect(520,105,.105,"triangle",.4,.085);stop=CFG.hitStop;shake=.14;kick=.18;
+  effect(520,105,.105,"triangle",.22,.39);stop=CFG.hitStop;shake=.14;kick=.18;
   burst(px(lane+x+b.w/2,z),py(z),11,neon);
   const rows=fullRows();
   if(rows.length){
@@ -557,7 +578,7 @@ function tick(dt){
     a.z-=a.missed?dz:travel;
     if(a.z>CFG.active||a.missed)continue;
     if(wave&&a.z<=wave.z&&abs(a.x+a.w/2-wave.x)<2.25+wave.power*.6+a.w/2){
-      effect(680,180,.19,"sine",.14,.047);
+      effect(680,180,.19,"sine",.1,.26);
       flying.push({...a,t:0,dir:a.x+a.w/2<wave.x?-1:1});a.gone=true;
       burst(px(a.x+a.w/2,a.z),py(a.z),8,'#fff');continue;
     }
@@ -569,7 +590,7 @@ function tick(dt){
     const z=front(x,a.w);
     if(!a.pulling&&a.z-z<=1.35){
       a.pulling=true;
-      effect(210,530,.17,"sine",0,.05);
+      effect(210,530,.17,"sine",0,.24);
     }
     if(a.z<=z){a.gone=true;attach(a,x,z);break}
   }
