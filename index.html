@@ -200,7 +200,7 @@ function playVariant(name){
   previousVariant[key]=sample;
   const source=audio.createBufferSource(),level=audio.createGain();
   source.buffer=sample.buffer;
-  level.gain.value=sample[1];
+  level.gain.value=sample[1]*.6;
   source.connect(level);level.connect(effectsBus);source.start();
   return true;
 }
@@ -251,7 +251,7 @@ $('sound').onclick=()=>{
 };
 let rate=1,musicOn=true;
 const bgm=$('bgm');
-bgm.volume=.35;
+bgm.volume=.55;
 // 总静音同时暂停音乐。直接打开本地文件时保留媒体元素播放。
 let musicContext,musicLoading=false,useMedia=location.protocol==='file:';
 async function playMusic(){
