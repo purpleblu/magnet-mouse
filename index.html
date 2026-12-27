@@ -90,11 +90,11 @@ button{min-width:var(--target);min-height:var(--target)}
 <textarea id="manual" rows="4" readonly hidden aria-label="手动复制战绩"></textarea>
 </section>
 <span id="record"></span>
-<audio id="bgm" src="bgm.mp3?v=bd8fc29" loop preload="none"></audio>
+<audio id="bgm" src="Magnet-Mouse-V3-Redline.mp3" loop preload="none"></audio>
 <button class="ctrl" id="rate" hidden aria-label="切换游戏速度" aria-pressed="false"><span id="rateLabel">1x</span></button>
 <button class="ctrl" id="music" aria-label="背景音乐" aria-pressed="true"><span id="musicLabel">♫</span></button>
 <button class="ctrl" id="pause" hidden aria-label="暂停"><span>Ⅱ</span></button>
-<button class="ctrl" id="sound" aria-label="音效静音" aria-pressed="false"><span id="soundLabel">声</span></button>
+<button class="ctrl" id="sound" aria-label="全部静音" aria-pressed="false"><span id="soundLabel">声</span></button>
 <button id="go" aria-label="开始游戏">开始游戏</button>
 <span id="tip"></span>
 </main></div>
@@ -141,13 +141,14 @@ function unlock(){
   try{
     if(!audio){
       audio=new (window.AudioContext||window.webkitAudioContext)();
-      effectsBus=audio.createDynamicsCompressor();
-      effectsBus.threshold.value=-8;
-      effectsBus.knee.value=6;
-      effectsBus.ratio.value=10;
-      effectsBus.attack.value=.002;
-      effectsBus.release.value=.12;
-      effectsBus.connect(audio.destination);
+      effectsBus=audio.createGain();
+      const compressor=audio.createDynamicsCompressor();
+      compressor.threshold.value=-8;
+      compressor.knee.value=6;
+      compressor.ratio.value=10;
+      compressor.attack.value=.002;
+      compressor.release.value=.12;
+      effectsBus.connect(compressor);compressor.connect(audio.destination);
     }
     if(audio.state!=='running')audio.resume().catch(err=>console.warn('音频恢复失败',err));
   }catch(err){console.warn('音频初始化失败',err)}
@@ -162,6 +163,46 @@ const sounds={
   wave:[270,1180,.23,'triangle',.16,.33,1620],
   fling:[920,240,.12,'sine',.12,.24,1380]
 };
+// 每组第 0 版沿用实时合成，另外两版按实测电平和尾音长度调节。
+const variants={
+  snap:[null,['01-magnet-snap',.86],['MM-Magnet-Lock',1.16]],
+  bounce:[null,['02-bounce-fling',.58],['MM-Car-Launch',.45]],
+  wave:[null,['03-clear',.58],['MM-Clear-Wave',.82]],
+  blast:[null,['04-explosion',1.12],['MM-Tanker-Blast',.85]]
+};
+const previousVariant={};
+async function preloadAudio(file){
+  const response=await fetch(file);
+  if(!response.ok)throw Error(file+' '+response.status);
+  return decoder.decodeAudioData(await response.arrayBuffer());
+}
+let decoder,musicBuffer;
+if(location.protocol!=='file:'){
+  try{
+    decoder=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000);
+    for(const group of Object.values(variants)){
+      for(const sample of group.slice(1)){
+        preloadAudio(sample[0]+'.mp3').then(buffer=>sample.buffer=buffer)
+          .catch(err=>console.warn('音效加载失败',err));
+      }
+    }
+    musicBuffer=preloadAudio($('bgm').src).catch(()=>null);
+  }catch(err){console.warn('音频预加载失败',err)}
+}
+function playVariant(name){
+  const key=name==='fling'?'bounce':name;
+  const group=variants[key];
+  if(!group)return false;
+  const choices=group.filter(sample=>(!sample||sample.buffer)&&sample!==previousVariant[key]);
+  const sample=choices[Math.floor(Math.random()*choices.length)]||null;
+  previousVariant[key]=sample;
+  if(!sample)return false;
+  const source=audio.createBufferSource(),level=audio.createGain();
+  source.buffer=sample.buffer;
+  level.gain.value=sample[1];
+  source.connect(level);level.connect(effectsBus);source.start();
+  return true;
+}
 function effect(name){
   if(!audio||muted)return;
   // 恢复后补播刚触发的音效，避免长时间中断后集中播放。
@@ -173,6 +214,7 @@ function effect(name){
     }).catch(()=>{});
     return;
   }
+  if(playVariant(name))return;
   const [from,to,duration,type,noiseLevel,volume,click]=sounds[name];
   const t=audio.currentTime;
   function tone(start,end,len,wave,peak){
@@ -202,23 +244,25 @@ function effect(name){
 $('sound').onclick=()=>{
   muted=!muted;$('soundLabel').textContent=muted?'静':'声';
   $('sound').setAttribute('aria-pressed',String(muted));
-  if(muted)audio?.suspend().catch(()=>{});else unlock();
+  if(effectsBus)effectsBus.gain.value=muted?0:1;
+  if(!muted)unlock();
+  syncMusic();
 };
 let rate=1,musicOn=true;
 const bgm=$('bgm');
 bgm.volume=.21;
-// 独立时钟让音效静音不影响音乐。直接打开本地文件时保留媒体元素播放。
+// 独立时钟让全部静音不影响音乐。直接打开本地文件时保留媒体元素播放。
 let musicContext,musicLoading=false,useMedia=location.protocol==='file:';
 async function playMusic(){
-  if(!musicOn)return;
+  if(muted||!musicOn)return;
   if(!useMedia){
     try{
       musicContext??=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
       await musicContext.resume();
-      if(musicLoading||!musicOn)return;
+      if(musicLoading||muted||!musicOn)return;
       musicLoading=true;
-      const response=await fetch(bgm.src);
-      const buffer=await musicContext.decodeAudioData(await response.arrayBuffer());
+      const buffer=await musicBuffer;
+      if(!buffer)throw Error("BGM decode failed");
       const source=musicContext.createBufferSource(),level=musicContext.createGain();
       source.buffer=buffer;source.loop=true;
       level.gain.value=bgm.volume;
@@ -230,13 +274,16 @@ async function playMusic(){
       useMedia=true;
     }
   }
-  if(musicOn&&bgm.paused)bgm.play().catch(()=>{});
+  if(!muted&&musicOn&&bgm.paused)bgm.play().catch(()=>{});
 }
 $('music').onclick=()=>{
   musicOn=!musicOn;
   $('music').setAttribute('aria-pressed',String(musicOn));
   $('musicLabel').textContent=musicOn?'♫':'关';
-  if(!musicOn){
+  syncMusic();
+};
+function syncMusic(){
+  if(muted||!musicOn){
     bgm.pause();
     musicContext?.suspend().catch(()=>{});
   }
