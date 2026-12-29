@@ -92,10 +92,12 @@ h2{font-size:min(13vw,38px)}
 .enter{animation:enter .45s ease-out}
 }
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
+.artist-logo{position:absolute;top:18px;right:20px;width:min(190px,42vw);opacity:.92;pointer-events:none}
 </style>
 </head>
 <body>
-<header id="top">
+<header id="top" style="position:relative">
+<img class="artist-logo" src="magnet-logo.png" alt="磁力鼠 × 锁骨荡秋千">
 <div class="wrap">
 <nav aria-label="页内导航"><span class="brand" lang="en">ARCADE / 04</span><a href="#play">试玩</a><a href="#guide">玩法</a><a href="#kit">设计系统</a></nav>
 <!-- 复用 3 · 全文替换 href="../" 和 src="../" 指向游戏，页脚另改 -->

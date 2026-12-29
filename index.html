@@ -91,6 +91,7 @@ button{min-width:var(--target);min-height:var(--target)}
 #topTen li{border-top:1px dashed #ffffff40;overflow-wrap:anywhere}
 #topTen b,#board strong{color:#FBFF12}
 #topTen b{float:right}
+#artistLogo{position:absolute;left:12em;bottom:54em;width:148em;opacity:.92;pointer-events:none;filter:drop-shadow(0 2em 3em #0008)}
 </style>
 </head>
 <body>
@@ -115,6 +116,7 @@ button{min-width:var(--target);min-height:var(--target)}
 <textarea id="manual" rows="4" readonly hidden aria-label="手动复制战绩"></textarea>
 </section>
 <span id="record"></span>
+<img id="artistLogo" src="magnet-logo.png" alt="磁力鼠 × 锁骨荡秋千">
 <audio id="bgm" src="Magnet-Mouse-V3-Redline.mp3" loop preload="none"></audio>
 <button class="ctrl" id="rate" hidden aria-label="切换游戏速度" aria-pressed="false"><span id="rateLabel">1x</span></button>
 <button class="ctrl" id="music" aria-label="背景音乐" aria-pressed="true"><span id="musicLabel">♫</span></button>
@@ -423,7 +425,7 @@ async function uploadRound(run){
 }
 function start(){
   if(mode!=='title'&&mode!=='end')return;
-  $('shareBox').hidden=true;
+  $('shareBox').hidden=true;$('artistLogo').hidden=true;
   player.blur();$('nickname').hidden=$('ranking').hidden=true;
   roundId++;openingRecord=record;
   reset(); paused=false;scroll=clock=0;last=null;$('record').hidden=true;$('pause').hidden=false; mode='run';scene=null;
